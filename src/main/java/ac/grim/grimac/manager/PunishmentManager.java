@@ -18,7 +18,29 @@ import org.bukkit.entity.Player;
 import java.util.*;
 
 public class PunishmentManager implements ConfigReloadable {
+    // All self-developed (hardened) checks. These must always accumulate VL and alert,
+    // regardless of how punishments.yml is customised or which locale file is loaded.
+    private static final Set<String> HARDENED_CHECKS = Set.of(
+            "TransactionBypass", "VelocityAttackAbuse", "KeepSprintB", "InventoryPacketDesync",
+            "PacketBufferFlush", "FlyUnloadedChunk", "FlyElytraAbuse", "UseItemFlood",
+            "BridgeCadence", "NoWebSequenceAbuse", "HoneypotBot", "FlyStationaryPacket",
+            "FastBowPackets", "SprintToggleSpam", "UseItemHandSwap", "FlyingPacketBurst",
+            "HoverMotionY", "SilentRotationSpoof", "AimSnapTracking",
+            "FlyYSig", "MicroYOffset", "RotationGridNoise", "PhaseTeleportPair",
+            "ElytraYSpike", "TeleportAuraPath", "RotationSnapBack",
+            "RotationOvershoot", "RotationJitterPattern", "GlidePitchLock",
+            "TransactionBacklogBurst", "PingClockMismatch", "TellyRotationPhase", "ItemUseDropCycle", "ItemUseInventoryClick",
+            "HeldSlotBurstCycle", "MovementBlinkPulse", "FloatHoverOffset",
+            "HeldSlotRoundTripCycle", "ReleaseUseFlood", "DropItemFlood", "InvalidPlaceFace",
+            "SubPixelRotationNoise",
+            "AimGeometricConvergence", "AimSubMouseStep", "YawFullTurnOffset",
+            "WindowConfirmationSpoof", "MovementSilenceWithActions", "PositionSpike", "TransactionStarve", "KnockbackSyncSpoof", "ZeroDistancePositionSync",
+            "ModListAudit", "ScaffoldPathLock", "GhostBlockYoyo", "AttackIntervalLock", "TeleportConfirmStarve", "AttackFlood", "PlaceItemMismatch", "DamageFootUse"
+    );
+
     GrimPlayer player;
+    /** VL 分级头顶标记 + 阶梯封禁（疑似外挂 1h / 外挂 1d / 超级暴力 30d）。 */
+    private final SuspicionTierManager suspicion;
     List<PunishGroup> groups = new ArrayList<>();
     String experimentalSymbol = "*";
     private String alertString;
@@ -28,10 +50,12 @@ public class PunishmentManager implements ConfigReloadable {
 
     public PunishmentManager(GrimPlayer player) {
         this.player = player;
+        this.suspicion = new SuspicionTierManager(player);
     }
 
     @Override
     public void reload(ConfigManager config) {
+        suspicion.invalidateConfig();
         List<String> punish = config.getStringListElse("Punishments", new ArrayList<>());
         experimentalSymbol = config.getStringElse("experimental-symbol", "*");
         alertString = config.getStringElse("alerts-format", "%prefix% &f%player% &bfailed &f%check_name% &f(x&c%vl%&f) &7%verbose%");
@@ -90,6 +114,32 @@ public class PunishmentManager implements ConfigReloadable {
                 }
 
                 groups.add(new PunishGroup(checksList, parsed, removeViolationsAfter));
+            }
+
+            // Safety net: any hardened check that is not covered by the configured groups
+            // (custom punishments.yml, missing entries, or a locale file that doesn't list it)
+            // would otherwise stay disabled -> zero VL, no alert. Give them a fallback group.
+            Set<AbstractCheck> assigned = new HashSet<>();
+            for (PunishGroup group : groups) assigned.addAll(group.checks);
+
+            List<AbstractCheck> orphans = new ArrayList<>();
+            for (AbstractCheck check : player.checkManager.allChecks.values()) {
+                if (check.getCheckName() != null
+                        && HARDENED_CHECKS.contains(check.getCheckName())
+                        && !assigned.contains(check)) {
+                    orphans.add(check);
+                }
+            }
+
+            if (!orphans.isEmpty()) {
+                List<ParsedCommand> fallbackCommands = new ArrayList<>();
+                fallbackCommands.add(new ParsedCommand(5, 5, "[alert]"));
+                fallbackCommands.add(new ParsedCommand(10, 10, "[webhook]"));
+                fallbackCommands.add(new ParsedCommand(10, 10, "[proxy]"));
+                for (AbstractCheck check : orphans) check.setEnabled(true);
+                groups.add(new PunishGroup(orphans, fallbackCommands, 300));
+                LogUtil.console("&e[GrimAC-Hardened] " + orphans.size()
+                        + " hardened checks were missing from punishments.yml and received a fallback VL group.");
             }
         } catch (Exception e) {
             LogUtil.error("Error while loading punishments.yml! This is likely your fault!");
@@ -180,6 +230,39 @@ public class PunishmentManager implements ConfigReloadable {
                 group.violations.entrySet().removeIf(time -> currentTime - time.getKey() > group.removeViolationsAfter);
             }
         }
+
+        // Feed the aggregated (windowed) VL into the tiered suspicion display/ban system.
+        suspicion.onFlag();
+    }
+
+    /**
+     * Total VL across every check, i.e. the number of violations still inside their
+     * {@code remove-violations-after} window. A check matched by several punish groups is
+     * counted once (the largest of its per-group counts) to avoid double counting.
+     */
+    public int getTotalViolations() {
+        Map<Check, Integer> counts = new IdentityHashMap<>();
+        for (PunishGroup group : groups) {
+            Map<Check, Integer> perGroup = new IdentityHashMap<>();
+            for (Check violation : group.violations.values()) {
+                perGroup.merge(violation, 1, Integer::sum);
+            }
+            for (Map.Entry<Check, Integer> entry : perGroup.entrySet()) {
+                counts.merge(entry.getKey(), entry.getValue(), Math::max);
+            }
+        }
+
+        int total = 0;
+        for (int value : counts.values()) total += value;
+        return total;
+    }
+
+    public boolean isTestMode() {
+        return testMode;
+    }
+
+    public SuspicionTierManager getSuspicion() {
+        return suspicion;
     }
 
     private int getViolations(PunishGroup group, Check check) {

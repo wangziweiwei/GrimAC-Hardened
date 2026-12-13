@@ -200,3 +200,589 @@ max-ping-firework-boost: 1000
 
 # 不要调整这个
 config-version: 9
+
+
+# ---------------------------------------------------------------------------
+# Hardening checks (anti-bypass) - added for Leader Lite / LiquidBounce bypasses
+# ---------------------------------------------------------------------------
+
+# KeepSprint / attack-slow state desync (Leader Lite "KeepSprint" Grim mode, LB "KeepSprint")
+# Number of suspicious attacks required before flagging. Higher = fewer false positives.
+KeepSprintB:
+  min-attacks: 3
+  setbackvl: 8
+  decay: 0.1
+
+# Attack spam during the knockback window (Leader Lite "Velocity" GrimReduce, LB velocity modes)
+VelocityAttackAbuse:
+  max-attacks-per-tick: 2
+  window-ticks: 5
+  max-kb-offset: 0.05
+  setbackvl: 10
+  decay: 0.15
+
+# Fabricated / delayed transaction answers (LB "Spectate" disabler, Leader Lite "Velocity" delay)
+TransactionBypass:
+  min-buffer: 5
+  setbackvl: 10
+  decay: 0.2
+
+# Buffered inventory click bursts (Leader Lite "Disabler" Prediction/Inventory mode)
+InventoryPacketDesync:
+  max-clicks-per-tick: 2
+  stale-window-ticks: 2
+  min-buffer: 2
+  setbackvl: 5
+  decay: 0.1
+
+
+# Buffered movement-packet replay (NeoRaven FakeLag / LagRange / Blink / Backtrack)
+# A long silence (>= silent-gap-ms) followed by several flying packets inside a
+# short window (<= burst-window-ms). Higher min-bursts = fewer false positives.
+PacketBufferFlush:
+  burst-threshold: 3
+  burst-window-ms: 30
+  silent-gap-ms: 150
+  min-bursts: 2
+  setbackvl: 6
+  decay: 0.1
+
+# 强制开鞘翅 / 高频重复开翅（LiquidBounce "FlyGrim2373"）
+# 原版 ElytraA-I 均为 experimental（默认关闭），本检测默认开启。
+FlyElytraAbuse:
+  max-glides-per-window: 3
+  window-ms: 1000
+  setbackvl: 3
+  decay: 0.2
+
+# 未加载区块坐标跳变（LiquidBounce "FlyGrim2359"）
+FlyUnloadedChunk:
+  min-jump-distance: 256.0
+  min-buffer: 2
+  setbackvl: 4
+  decay: 0.2
+
+# 拉弓/用物品包洪泛，用于扰乱 Grim 预测窗口（"发一亿拉弓包"绕过）
+# 真实客户端约每秒 20 个。
+UseItemFlood:
+  max-per-window: 60
+  window-ms: 1000
+  setbackvl: 6
+  decay: 0.1
+
+# 机械化搭桥节奏（Speed Telly 自动搭桥）
+# cv = 放置间隔的标准差/均值，越小越像脚本。
+BridgeCadence:
+  min-placements: 12
+  max-variation: 0.06
+  max-interval-ms: 90
+  min-windows: 3
+  setbackvl: 5
+  decay: 0.15
+
+# 瞬时 START->CANCEL->FINISH 挖掘序列（PojavBounce "NoWebGrim2365"）
+NoWebSequenceAbuse:
+  max-sequence-ms: 80
+  min-buffer: 2
+  setbackvl: 5
+  decay: 0.15
+
+# 隐形蜜罐假人：服务端在每个玩家周围一个（每次轮换的）方位投放仅客户端可见的假玩家。
+# 正常玩家看不见也不会主动攻击；KillAura/AntiBot 扫描客户端实体列表攻击它时，
+# 若命中为瞬间反应或短时间内多次命中，则判定为外挂。
+HoneypotBot:
+  enabled: true
+  # 假人与玩家的距离
+  spawn-distance: 2.5
+  # 经过这么久后回收假人（换新 id + 新随机方位）
+  decoy-lifespan-ms: 4000
+  # 假人偏离理想位置超过此距离时重新电报同步
+  follow-epsilon: 0.15
+  # 假人生成后这么久内被攻击 = 瞬间反应（外挂特征）
+  instant-hit-ms: 150
+  # window-ms 内命中假人达到此次数 = 持续攻击
+  hits-to-flag: 3
+  window-ms: 2000
+  setbackvl: 2
+  decay: 0.5
+
+# SuperbounceCRK 移动/战斗绕过
+# GrimFly：客户端吞掉击退包，每 tick 在真实（脚本驱动的）移动包旁多发一个静止 flying 包。
+FlyStationaryPacket:
+  # 空中时连续多少 tick 出现"静止+移动"包对
+  min-pairs: 3
+  min-air-ticks: 2
+  setbackvl: 6
+  decay: 0.15
+
+# FastBow：灌入大量视角包伪造拉弓蓄力时间，随后只发一次释放。
+FastBowPackets:
+  max-rotations: 10
+  window-ms: 100
+  setbackvl: 6
+  decay: 0.15
+
+# SuperKnockback：攻击前后爆发式切换疾跑/潜行状态。
+SprintToggleSpam:
+  max-toggles: 6
+  window-ms: 150
+  setbackvl: 6
+  decay: 0.15
+
+# OpenZen NoSlow：同一 use-item sequence 换另一只手重发，跳过物品使用减速补偿。
+UseItemHandSwap:
+  # 同一 sequence 在此窗口内不得从两只手分别发出
+  window-ms: 400
+  # 累计多少次换手才判定
+  min-swaps: 2
+  setbackvl: 6
+  decay: 0.15
+
+# MoonLight Grim2Speed/GrimLongJump：单 tick 冗余移动包。
+FlyingPacketBurst:
+  max-per-tick: 3
+  window-ms: 100
+  max-per-window: 8
+  setbackvl: 6
+  decay: 0.15
+
+# MoonLight Grim191181Flight：空中极小垂直速度悬停。
+HoverMotionY:
+  min-hover-ticks: 12
+  max-vertical-motion: 0.01
+  setbackvl: 6
+  decay: 0.1
+
+# MoonLight GrimSpeed/NoSlow + Myau SILENT：脚本化静默旋转偏移。
+SilentRotationSpoof:
+  min-offset-degrees: 35.0
+  max-offset-degrees: 60.0
+  required-burst: 4
+  setbackvl: 6
+  decay: 0.1
+
+# ScreenFaceMarker AI 自瞄 / Myau LOCK_VIEW：攻击前后瞬时锁定旋转突变。
+AimSnapTracking:
+  snap-degrees: 40.0
+  track-degrees: 3.0
+  track-ticks: 5
+  attack-window-ms: 120
+  setbackvl: 6
+  decay: 0.1
+
+# MoonLight EdgeGrimFlight：空中 Y 被锁定在精确的 0.24919 高度。
+FlyYSig:
+  target-fraction: 0.24919
+  tolerance: 0.0002
+  required-ticks: 5
+  setbackvl: 6
+  decay: 0.1
+
+# MoonLight GrimResyncNoFall：空中极小的 +1e-8 位置重写。
+MicroYOffset:
+  max-offset: 1.0E-5
+  required-hits: 3
+  setbackvl: 6
+  decay: 0.1
+
+# Rise/MoonLight Grim2Velocity 与 GrimTestVelocity：90 度网格上的随机微噪声。
+RotationGridNoise:
+  band: 0.2
+  min-offset: 0.0004
+  required-run: 6
+  required-flips: 2
+  setbackvl: 4
+  decay: 0.15
+
+# MoonLight/Rise GrimPhase：大幅坐标跳变后立即弹回原位。
+PhaseTeleportPair:
+  min-jump: 1000.0
+  return-tolerance: 3.0
+  window-ms: 2000
+  setbackvl: 6
+  decay: 0.1
+
+# WurstB+ ElytraGrimAccelerate：滑翔时把位置包 Y 改成 realY + 2.5×(n)。
+ElytraYSpike:
+  min-step: 2.4
+  quantum: 2.5
+  quantum-tolerance: 0.02
+  required-hits: 2
+  setbackvl: 6
+  decay: 0.1
+
+# WurstB+ GTpAura / TPServerEquivalent：拆分传送路径后攻击。
+TeleportAuraPath:
+  max-distance: 6.0
+  window-ms: 50
+  setbackvl: 8
+  decay: 0.1
+
+# WurstB+ LeavesUtils 静默旋转后回正（一个 tick 内 A -> B -> A）。
+RotationSnapBack:
+  min-swing: 60.0
+  return-tolerance: 2.0
+  window-ms: 120
+  setbackvl: 6
+  decay: 0.1
+
+# Unfair Disabler（GrimDuplicateRotPlace）：出站 yaw 被加 720 度。
+RotationOvershoot:
+  max-abs-yaw: 360.5
+  required-hits: 2
+  setbackvl: 8
+  decay: 0.05
+
+# zio NewGrimElytraFly：滑翔时 pitch 被钉死在 -1.000。
+GlidePitchLock:
+  target-pitch: -1.0
+  tolerance: 0.02
+  required-ticks: 15
+  setbackvl: 6
+  decay: 0.1
+
+# Frog Client（AlienV4 内核）/ Nattalie / OpenAstolfo 的延迟补偿禁用器：
+# 事务包被积压后一次性冲答，用来虚增 transaction ping。
+TransactionBacklogBurst:
+  min-age-ms: 400
+  window-ms: 2000
+  min-backlog: 6
+  max-move-gap-ms: 150
+  setbackvl: 15
+  decay: 0.2
+
+# Ping 伪造只延迟 keep-alive（或只延迟事务），两条 RTT 时钟长期背离。
+PingClockMismatch:
+  sample-interval-ms: 2000
+  min-disagreement-ms: 500
+  min-samples: 4
+  max-plausible-ping-ms: 3000
+  setbackvl: 0
+  decay: 0.1
+
+# Myau-OpenTelly / Raven-Flux 脚本节奏：yaw 锁死在 45 度网格，pitch 全程不动。
+TellyRotationPhase:
+  min-placements: 10
+  grid-tolerance: 0.02
+  max-pitch-spread: 0.01
+  max-interval-ms: 250
+  setbackvl: 6
+  decay: 0.15
+
+# Nattalie NoSlow（Grim/DropC07、HighGrim/ItemDrop）：用丢弃物品中断使用来取消减速。
+ItemUseDropCycle:
+  window-ms: 200
+  min-cycles: 3
+  reset-ms: 10000
+  setbackvl: 6
+  decay: 0.15
+
+ItemUseInventoryClick:
+  window-ms: 250
+  min-cycles: 3
+  reset-ms: 10000
+  setbackvl: 6
+  decay: 0.15
+
+# Leader Lite NoSlow（Prediction/BlinkSemi）与 Disabler C09：切回原槽的热键突发。
+HeldSlotBurstCycle:
+  window-ms: 200
+  min-changes: 3
+  min-bursts: 2
+  setbackvl: 6
+  decay: 0.15
+
+# Leader Lite Blink（PULSE）/ 浮空包缓存：周期性停顿后成簇补发。
+MovementBlinkPulse:
+  pause-ms: 150
+  burst-gap-ms: 30
+  min-periods: 4
+  min-period-ms: 400
+  max-period-ms: 2500
+  max-period-spread-ms: 60
+  setbackvl: 6
+  decay: 0.15
+
+# Leader Lite NoSlow（Food/Bow - Float）：精确 +0.001 的 Y 抬升维持悬空。
+FloatHoverOffset:
+  target-offset: 0.001
+  tolerance: 0.00003
+  required-hits: 2
+  min-horizontal: 0.02
+  setbackvl: 6
+  decay: 0.15
+
+# BetterMyau GRIM/SWITCH_ITEM 与 Yuri HypixelNoSlow：同一 tick 内 C09 去而复返。
+HeldSlotRoundTripCycle:
+  max-gap-ms: 15
+  min-cycles: 3
+  reset-ms: 3000
+  setbackvl: 6
+  decay: 0.15
+
+# BetterMyau GRIM_TICK 与 Yuri NoSlow/NCP：每 tick 一个 release，却没有对应的 use。
+ReleaseUseFlood:
+  window-ms: 1200
+  min-releases: 8
+  use-ratio: 3
+  setbackvl: 6
+  decay: 0.15
+
+# BetterMyau Grim2FullRotationFix：每个包双轴各偏移不到一个鼠标计数。
+SubPixelRotationNoise:
+  max-delta: 0.003
+  required-hits: 12
+  setbackvl: 6
+  decay: 0.1
+
+# zio 脚本化旋转：幅度恒定、符号交替的 yaw 抖动。
+RotationJitterPattern:
+  magnitude-tolerance: 0.02
+  required-flips: 8
+  min-step: 0.01
+  max-step: 3.0
+  setbackvl: 5
+  decay: 0.15
+
+# 服务端客户端审查（KK Craft "SafeDog" 式）。在握手阶段读取客户端品牌
+# （minecraft:brand / MC|Brand）与 Forge 模组列表（FML|HS / fml:handshake），
+# 把可打印字符串与外挂客户端黑名单比对。每次命中注入 vl-per-hit 次静默违规到共享 VL 池，
+# 从而触发分级阶梯封禁。
+ModListAudit:
+  banned-mods:
+    - "wurst"
+    - "meteor"
+    - "liquidbounce"
+    - "future"
+    - "impact"
+    - "rusherhack"
+    - "huzuni"
+    - "aristois"
+    - "skyrim"
+    - "alien"
+    - "astra"
+    - "b5client"
+    - "telly"
+    - "kevinclient"
+    - "sigma"
+    - "novoline"
+    - "vape"
+    - "tenacity"
+    - "exhibition"
+    - "drip"
+    - "entropy"
+    - "moonclient"
+    - "myau"
+    - "yuri"
+    - "ordinary"
+    - "open-nilore"
+    - "openzio"
+    - "nucleus"
+    - "wurstb"
+    - "baritone"
+    - "freecam"
+    - "xray"
+    - "worlddownloader"
+    - "opai"
+    - "opalclient"
+    - "opal-client"
+    - "wtf.opal"
+    - "loftily"
+  banned-brands:
+    - "wurst"
+    - "meteor"
+    - "liquidbounce"
+    - "skyrim"
+    - "alien"
+    - "astra"
+    - "vape"
+    - "sigma"
+    - "novoline"
+    - "tenacity"
+    - "kevin"
+    - "b5"
+    - "yuri"
+    - "myau"
+    - "xray"
+    - "ghost"
+    - "cheat"
+    - "hacked"
+    - "kkb"
+    - "opai"
+    - "opal"
+    - "loftily"
+  vl-per-hit: 12
+  min-string-length: 3
+  audit-channels: true
+  setbackvl: 10
+  decay: 0.05
+
+# 统一自动搭桥 / Scaffold 路径几何（B5 / Skyrim / Kevin / Telly / TenSine）。
+# 检测连续快速放置中高度锁定、等步长、共线、且玩家沿线跟随的搭桥路径。
+# 随机延迟和 45 度旋转都改变不了这套几何特征。
+ScaffoldPathLock:
+  min-placements: 8
+  max-interval-ms: 140
+  max-step-variation: 0.12
+  min-step: 0.7
+  max-step: 1.5
+  max-height-variance: 0.35
+  max-cross-product: 0.35
+  max-follow-distance: 1.8
+  required-runs: 2
+  setbackvl: 6
+  decay: 0.15
+
+# ============================================================
+# VL 分级头顶标记 + 阶梯封禁
+# 把该玩家所有检测的 VL（仍处于 remove-violations-after 窗口内的数量）汇总成一个总分，
+# 分数进入某一档后，在玩家头顶生成一个隐身盔甲架名牌显示档位与倒计时，
+# 倒计时结束后执行该档的封禁命令。
+# 注意：档位按"本次会话峰值 VL"判定，中途停手让 VL 衰减也不会掉档，避免靠暂停规避。
+# 权限 grim.suspicion.bypass 可完全免疫该机制（管理员请给自己）。
+# ============================================================
+suspicion-tiers:
+  enabled: true
+  # 中度：头顶显示"疑似外挂"，倒计时结束后封禁 1 小时
+  moderate:
+    enabled: true
+    vl: 40
+    label: "&e&l疑似外挂 &7VL &f%vl% &8| &f%seconds%s"
+    duration: "1h"
+    # 默认使用 Essentials / LiteBans / CMI 的 /tempban；没有该命令请改成 ban 或对应插件的语法
+    command: "tempban %player% %duration% [GrimAC] 疑似外挂 VL=%vl%"
+    # 名牌停留秒数，到 0 立即执行封禁
+    display-seconds: 15
+  # 重度：头顶显示"外挂"，倒计时结束后封禁 1 天
+  heavy:
+    enabled: true
+    vl: 90
+    label: "&c&l外挂 &7VL &f%vl% &8| &f%seconds%s"
+    duration: "1d"
+    command: "tempban %player% %duration% [GrimAC] 外挂 VL=%vl%"
+    display-seconds: 10
+  # 超级暴力：不等待，直接封禁 30 天（display-seconds 设为 0）
+  extreme:
+    enabled: true
+    vl: 200
+    label: "&4&l超级暴力 &7VL &f%vl% &8| &f%seconds%s"
+    duration: "30d"
+    command: "tempban %player% %duration% [GrimAC] 暴力作弊 VL=%vl%"
+    display-seconds: 0
+
+# Skyrim(Alien 四改) Stuck：单包把坐标甩出上万格（C04 x+10000），随后取消所有 C03。
+# 原版单 tick 位移上限约 10 格（创造飞行）/ 30 格（鞘翅），服务器传送由 lastPacketWasTeleport 跳过。
+PositionSpike:
+  min-blocks: 1000.0
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.1
+
+# Skyrim Disabler(收包过滤) / Stuck(取消 C0F)：一条 TCP 流里移动包照发、事务确认却全部消失。
+# 同一 tick 循环产出的两类包不可能只丢一半，因此超过 min-age-ms 仍未确认且其后又来了 min-moves 个
+# 移动包即判定为人为压制。高延迟玩家安全：一次 RTT 的回复就会清零计数。
+TransactionStarve:
+  min-age-ms: 800
+  min-moves: 12
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+
+# Astra Client(dev.Astra, Fabric 1.21.1) Velocity Grim/GrimV3：native 取消击退后注入
+# "坐标不变的完整位置包 + 立刻挖脚下方块"来骗过服务端位置预测。原版被击退时不会在
+# 原地瞬间挖脚下方块，也不会重发零位移的带坐标位置包。两者在击退窗口内同时出现即命中。
+KnockbackSyncSpoof:
+  # 视为"零位移"的位移平方阈值（格^2）。1e-4 ≈ 0.01 格
+  zero-distance-sq: 0.0001
+  # 零位移位置包与随后脚下方块挖掘的最大间隔（毫秒）
+  sync-window-ms: 120
+  # 挖掘方块到玩家脚底坐标的最大距离平方（格^2），4.0 ≈ 脚下方一格
+  foot-block-max-sq: 4.0
+  setbackvl: 8
+  decay: 0.15
+
+# Astra AntiPhase / Velocity 从 native 注入的同步包：反复发送坐标完全不变的完整位置包
+# （PLAYER_POSITION / PLAYER_POSITION_AND_ROTATION）。原版静止时只发 flying/look 包，
+# 不会连发带坐标却零位移的包；FlyingPacketBurst 只看数量不看坐标，与此互补。
+ZeroDistancePositionSync:
+  # 视为"零位移"的位移平方阈值（格^2）
+  zero-distance-sq: 0.0001
+  # 统计窗口（毫秒）
+  window-ms: 1000
+  # 窗口内达到该次数即 flag
+  min-syncs: 4
+  setbackvl: 6
+  decay: 0.15
+
+# Xylitol Fly/GrimGhostBlock：一个爆发内三个完整 PosLook 包，
+# A(x,y,z) → (x,y-0.1,z) → A，x/z 与旋转完全相同。0.1 的 Y 下沉伪装落地；
+# ZeroDistancePositionSync 抓不到，因为位移不是零。
+GhostBlockYoyo:
+  min-dip: 0.05
+  max-dip: 0.15
+  coord-tolerance: 0.01
+  rotation-tolerance: 0.01
+  max-window-ms: 300
+  min-sequences: 1
+  setbackvl: 6
+  decay: 0.2
+
+# 锁定的零抖动挥臂节奏（Vape v4 RandomClickDelayValue 的 burst 阶段）。
+# 要求连续 N 次挥臂间隔锁定在同一个 1000/n 的整数毫秒值上才 flag。
+AttackIntervalLock:
+  # flag 前所需的连续相同间隔次数
+  required-run: 6
+  # 合理 CPS 窗口；间隔必须等于该范围内某个 n 的 1000/n
+  min-cps: 4
+  max-cps: 20
+  # 与精确 1000/n 值允许的最大偏差（毫秒）
+  tolerance-ms: 1
+  setbackvl: 5
+  decay: 0.2
+
+AttackFlood:
+  # 单个 tick 内允许的最大 ATTACK 包数量（原版 1 个，2 个用于容忍 tick 边界错位）
+  max-per-tick: 2
+  # 同一 tick 持续超限时的报警冷却
+  flag-cooldown-ms: 400
+  setbackvl: 8
+PlaceItemMismatch:
+  # 多少个使用/放置包携带的物品与主手不一致后才判定
+  min-mismatches: 4
+  # 这些不一致必须落在这个时间窗内
+  window-ms: 10000
+  # 同一串持续不一致的报警冷却
+  flag-cooldown-ms: 2000
+  # 进服后背包同步完成前的宽限
+  join-grace-ms: 5000
+  setbackvl: 8
+
+DamageFootUse:
+  # 只有在这个时间内受到过伤害，脚下的点击才计入
+  damage-window-ms: 1500
+  # 90 度俯仰可以在点击之后这么久才到达
+  rotation-window-ms: 300
+  # |pitch| 达到此值视为"垂直向下看"
+  min-pitch: 89.0
+  # 窗口内需要累计的次数
+  min-hits: 3
+  window-ms: 60000
+  join-grace-ms: 5000
+  setbackvl: 8
+
+# 抑制传送确认（吞掉 TeleportConfirm / C06，使 requiredSetBack 永不完成）。
+# 握手挂起期间 Grim 会取消所有移动包、服务端位置被冻结，而客户端本地仍在移动，
+# 这正是"服务端旧位置 6 格内可打"的 desync 根因。
+# 只有客户端持续发送偏离传送目标的位置包、且超过时间窗口时才 flag。
+TeleportConfirmStarve:
+  # 传送握手允许的最长未完成时间（毫秒），超过即视为故意不确认
+  max-pending-ms: 2000
+  # 窗口内至少需要多少个偏离目标的位置包
+  min-moves: 20
+  # 单个位置包与传送目标的最小偏离距离（格），低于该值不计入
+  min-drift: 0.5
+  # 进服宽限期，忽略区块加载与出生点传送
+  join-grace-ms: 8000
+  setbackvl: 15
+  decay: 0.1

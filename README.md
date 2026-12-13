@@ -1,5 +1,12 @@
 # GrimAC
 
+> [!NOTE]
+> 本仓库是 **GrimAC 2.3.72 的加固分支（GrimAC-Hardened）**，在官方源码基础上新增 40+ 条自研检测、蜜罐假人与分级惩罚，用于对抗公开客户端中针对 Grim 的绕过手法。
+>
+> - 加固说明（逐条记录检测原理、阈值、误报边界）：[README-GrimAC-加固说明.md](README-GrimAC-加固说明.md)
+> - 100 个客户端覆盖清查：[GrimAC-客户端清查-100.md](GrimAC-客户端清查-100.md)
+> - 上游项目：[GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)
+
 GrimAC is an open source Minecraft anticheat designed for 1.21 and supports 1.8-1.21. It is free while in beta. It will eventually become paid and/or will include offering additional subscription based paid checks. Geyser players are fully exempt.
 
 This project is considered feature complete for the 2.0 (open-source) branch of this project. If you would like a bugfix or enhancement and cannot sponsor the work, pull requests are welcome.

@@ -53,7 +53,11 @@ public class PacketPlayerJoinQuit extends PacketListenerAbstract {
     @Override
     public void onUserDisconnect(UserDisconnectEvent event) {
         GrimPlayer grimPlayer = GrimAPI.INSTANCE.getPlayerDataManager().remove(event.getUser());
-        if (grimPlayer != null) Bukkit.getPluginManager().callEvent(new GrimQuitEvent(grimPlayer));
+        if (grimPlayer != null) {
+            // Remove the suspicion name tag (armor stand passenger) so it never leaks into the world.
+            grimPlayer.punishmentManager.getSuspicion().cleanup();
+            Bukkit.getPluginManager().callEvent(new GrimQuitEvent(grimPlayer));
+        }
         GrimAPI.INSTANCE.getPlayerDataManager().exemptUsers.remove(event.getUser());
         //Check if calling async is safe
         if (event.getUser().getProfile().getUUID() == null) return; // folia doesn't like null getPlayer()

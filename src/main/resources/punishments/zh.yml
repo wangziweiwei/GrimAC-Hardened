@@ -18,6 +18,10 @@ Punishments:
       - "GroundSpoof"
       - "Timer"
       - "NoFall"
+      # 加固：飞行 / GrimFly 辅助检测
+      - "FlyUnloadedChunk"
+      - "FlyStationaryPacket"
+      - "HoverMotionY"
     # 最大vl:下一次执行需要的vl
     #
     # 这是个例子, 当到达100VL时为了以 "incorrect movement!" 为理由踢出玩家
@@ -53,6 +57,14 @@ Punishments:
     checks:
       - "BadPackets"
       - "Crash"
+      # 加固：包洪泛 / 缓冲重放 / 库存与事务异常
+      - "TransactionBypass"
+      - "PacketBufferFlush"
+      - "UseItemFlood"
+      - "FastBowPackets"
+      - "UseItemHandSwap"
+      - "FlyingPacketBurst"
+      - "InventoryPacketDesync"
     commands:
       - "20:20 [alert]"
       - "40:40 [webhook]"
@@ -78,6 +90,9 @@ Punishments:
       - "Break"
       - "TransactionOrder"
       - "Elytra"
+      # 加固：机械搭桥节奏、NoWeb 挖掘序列
+      - "BridgeCadence"
+      - "NoWebSequenceAbuse"
     commands:
       - "10:5 [alert]"
       - "20:10 [webhook]"
@@ -88,8 +103,13 @@ Punishments:
       - "Interact"
       - "Killaura"
       - "Aim"
+      # 加固：击退窗口攻击风暴、静默旋转伪造
+      - "VelocityAttackAbuse"
+      - "SilentRotationSpoof"
     commands:
-      - "20:40 [alert]"
+      - "10:10 [alert]"
+      - "20:20 [webhook]"
+      - "20:20 [proxy]"
   # Grim2.0.10版本 没有连点器检查，Grim将在未来添加
   Autoclicker:
     remove-violations-after: 300
@@ -97,3 +117,61 @@ Punishments:
       - "Autoclicker"
     commands:
       - "20:40 [alert]"
+  # 加固：攻击隐形蜜罐假人即为确定作弊，1 VL 立即告警/推送/跨服通知
+  Honeypot:
+    remove-violations-after: 600
+    checks:
+      - "HoneypotBot"
+    commands:
+      - "1:1 [alert]"
+      - "1:1 [webhook]"
+      - "1:1 [proxy]"
+  # 加固（第二轮）：EdgeGrimFlight / 重同步 NoFall / 旋转噪声 / GrimPhase。
+  # 这些是确定性特征，单独成组，阈值设得更低以便快速告警。
+  Hardened:
+    remove-violations-after: 300
+    checks:
+      - "FlyYSig"
+      - "MicroYOffset"
+      - "RotationGridNoise"
+      - "PhaseTeleportPair"
+      - "TeleportAuraPath"
+      - "RotationSnapBack"
+      - "RotationOvershoot"
+      - "RotationJitterPattern"
+      - "GlidePitchLock"
+      - "TransactionBacklogBurst"
+      - "PingClockMismatch"
+      - "TellyRotationPhase"
+      - "ItemUseDropCycle"
+      - "ItemUseInventoryClick"
+      - "HeldSlotBurstCycle"
+      - "MovementBlinkPulse"
+      - "FloatHoverOffset"
+      - "HeldSlotRoundTripCycle"
+      - "ReleaseUseFlood"
+      - "DropItemFlood"
+      - "InvalidPlaceFace"
+      - "SubPixelRotationNoise"
+      - "AimGeometricConvergence"
+      - "AimSubMouseStep"
+      - "YawFullTurnOffset"
+      - "WindowConfirmationSpoof"
+      - "MovementSilenceWithActions"
+      - "PositionSpike"
+      - "TransactionStarve"
+      - "KnockbackSyncSpoof"
+      - "ZeroDistancePositionSync"
+      # SafeDog 式客户端审查 + 统一 Scaffold 路径几何
+      - "ModListAudit"
+      - "ScaffoldPathLock"
+      - "GhostBlockYoyo"
+      - "AttackIntervalLock"
+      - "AttackFlood"
+      - "PlaceItemMismatch"
+      - "DamageFootUse"
+      - "TeleportConfirmStarve"
+    commands:
+      - "5:5 [alert]"
+      - "15:15 [webhook]"
+      - "15:15 [proxy]"

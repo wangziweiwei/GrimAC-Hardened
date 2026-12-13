@@ -219,6 +219,11 @@ public class PacketEntityReplication extends Check implements PacketCheck {
 
         else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
+            // Status 2 = hurt. Kept as a wall-clock stamp because the packet is only observable
+            // here (server -> client); DamageFootUse needs it to time the foot click.
+            if (status.getStatus() == 2 && status.getEntityId() == player.entityID) {
+                player.lastDamageTakenMs = System.currentTimeMillis();
+            }
             // This hasn't changed from 1.7.2 to 1.17
             // Needed to exempt players on dead vehicles, as dead entities have strange physics.
             if (status.getStatus() == 3) {

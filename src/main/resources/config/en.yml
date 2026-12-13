@@ -196,3 +196,591 @@ max-ping-out-of-flying: 1000
 max-ping-firework-boost: 1000
 
 config-version: 9
+
+
+# ---------------------------------------------------------------------------
+# Hardening checks (anti-bypass) - added for Leader Lite / LiquidBounce bypasses
+# ---------------------------------------------------------------------------
+
+# KeepSprint / attack-slow state desync (Leader Lite "KeepSprint" Grim mode, LB "KeepSprint")
+# Number of suspicious attacks required before flagging. Higher = fewer false positives.
+KeepSprintB:
+  min-attacks: 3
+  setbackvl: 8
+  decay: 0.1
+
+# Attack spam during the knockback window (Leader Lite "Velocity" GrimReduce, LB velocity modes)
+VelocityAttackAbuse:
+  max-attacks-per-tick: 2
+  window-ticks: 5
+  max-kb-offset: 0.05
+  setbackvl: 10
+  decay: 0.15
+
+# Fabricated / delayed transaction answers (LB "Spectate" disabler, Leader Lite "Velocity" delay)
+TransactionBypass:
+  min-buffer: 5
+  setbackvl: 10
+  decay: 0.2
+
+# Buffered inventory click bursts (Leader Lite "Disabler" Prediction/Inventory mode)
+InventoryPacketDesync:
+  max-clicks-per-tick: 2
+  stale-window-ticks: 2
+  min-buffer: 2
+  setbackvl: 5
+  decay: 0.1
+
+
+# Buffered movement-packet replay (NeoRaven FakeLag / LagRange / Blink / Backtrack)
+# A long silence (>= silent-gap-ms) followed by several flying packets inside a
+# short window (<= burst-window-ms). Higher min-bursts = fewer false positives.
+PacketBufferFlush:
+  burst-threshold: 3
+  burst-window-ms: 30
+  silent-gap-ms: 150
+  min-bursts: 2
+  setbackvl: 6
+  decay: 0.1
+
+# Forced elytra deploy (LiquidBounce "FlyGrim2373").
+# Stock ElytraA-I are experimental (disabled by default); this check is not.
+FlyElytraAbuse:
+  max-glides-per-window: 3
+  window-ms: 1000
+  setbackvl: 3
+  decay: 0.2
+
+# Unloaded-chunk coordinate jump (LiquidBounce "FlyGrim2359")
+FlyUnloadedChunk:
+  min-jump-distance: 256.0
+  min-buffer: 2
+  setbackvl: 4
+  decay: 0.2
+
+# Flood of use-item / bow-draw packets to desync Grim's prediction window
+# (the "send 100 million bow packets" bypass). A real client emits ~20/s.
+UseItemFlood:
+  max-per-window: 60
+  window-ms: 1000
+  setbackvl: 6
+  decay: 0.1
+
+# Machine-regular block placement cadence (Speed Telly auto-bridge)
+# cv = stddev/mean of recent placement intervals; lower = more robotic.
+BridgeCadence:
+  min-placements: 12
+  max-variation: 0.06
+  max-interval-ms: 90
+  min-windows: 3
+  setbackvl: 5
+  decay: 0.15
+
+# Instant START->CANCEL->FINISH digging sequence (PojavBounce "NoWebGrim2365")
+NoWebSequenceAbuse:
+  max-sequence-ms: 80
+  min-buffer: 2
+  setbackvl: 5
+  decay: 0.15
+
+# Invisible honeypot decoy: the server spawns a client-only fake player at a
+# (re-randomised) bearing around each player. Normal players cannot see it and
+# never deliberately attack it; KillAura/AntiBot that scans the client entity
+# list attacks it and is flagged on instant or repeated hits.
+HoneypotBot:
+  enabled: true
+  # how far from the player the decoy is kept
+  spawn-distance: 2.5
+  # recycle the decoy (new id + new random bearing) after this long
+  decoy-lifespan-ms: 4000
+  # re-teleport the decoy when it drifts this far from its ideal position
+  follow-epsilon: 0.15
+  # an attack within this long after the decoy spawns = instant bot reaction
+  instant-hit-ms: 150
+  # number of decoy hits within window-ms that counts as repeated attacking
+  hits-to-flag: 3
+  window-ms: 2000
+  setbackvl: 2
+  decay: 0.5
+
+# SuperbounceCRK movement/combat bypasses
+# GrimFly: client swallows the knockback packet and sends an extra stationary
+# flying packet next to its real (script-driven) movement packet every tick.
+FlyStationaryPacket:
+  # consecutive ticks with a stationary+movement packet pair while airborne
+  min-pairs: 3
+  min-air-ticks: 2
+  setbackvl: 6
+  decay: 0.15
+
+# FastBow: floods look packets to fake bow charge time, then releases once.
+FastBowPackets:
+  max-rotations: 10
+  window-ms: 100
+  setbackvl: 6
+  decay: 0.15
+
+# SuperKnockback: burst of sprint/sneak toggles around an attack.
+SprintToggleSpam:
+  max-toggles: 6
+  window-ms: 150
+  setbackvl: 6
+  decay: 0.15
+
+# OpenZen NoSlow: same use-item sequence re-sent from the other hand to skip
+# item-usage slowdown compensation.
+UseItemHandSwap:
+  # window in which the same sequence must not appear from both hands
+  window-ms: 400
+  # number of hand-swap observations before flagging
+  min-swaps: 2
+  setbackvl: 6
+  decay: 0.15
+
+# MoonLight Grim2Speed/GrimLongJump: redundant movement packets in one tick.
+FlyingPacketBurst:
+  max-per-tick: 3
+  window-ms: 100
+  max-per-window: 8
+  setbackvl: 6
+  decay: 0.15
+
+# MoonLight Grim191181Flight: near-zero vertical motion while airborne.
+HoverMotionY:
+  min-hover-ticks: 12
+  max-vertical-motion: 0.01
+  setbackvl: 6
+  decay: 0.1
+
+# MoonLight GrimSpeed/NoSlow + Myau SILENT: scripted silent rotation offset.
+SilentRotationSpoof:
+  min-offset-degrees: 35.0
+  max-offset-degrees: 60.0
+  required-burst: 4
+  setbackvl: 6
+  decay: 0.1
+
+# ScreenFaceMarker AI aim / Myau LOCK_VIEW: instant-lock rotation snaps near attacks.
+AimSnapTracking:
+  snap-degrees: 40.0
+  track-degrees: 3.0
+  track-ticks: 5
+  attack-window-ms: 120
+  setbackvl: 6
+  decay: 0.1
+
+# MoonLight EdgeGrimFlight: airborne Y locked to the exact 0.24919 edge-fly height.
+FlyYSig:
+  target-fraction: 0.24919
+  tolerance: 0.0002
+  required-ticks: 5
+  setbackvl: 6
+  decay: 0.1
+
+# MoonLight GrimResyncNoFall: tiny +1e-8 position rewrite while airborne.
+MicroYOffset:
+  max-offset: 1.0E-5
+  required-hits: 3
+  setbackvl: 6
+  decay: 0.1
+
+# Rise/MoonLight Grim2Velocity & GrimTestVelocity: random jitter on the 90-degree grid.
+RotationGridNoise:
+  band: 0.2
+  min-offset: 0.0004
+  required-run: 6
+  required-flips: 2
+  setbackvl: 4
+  decay: 0.15
+
+# MoonLight/Rise GrimPhase: huge coordinate jump followed by an instant snap back.
+PhaseTeleportPair:
+  min-jump: 1000.0
+  return-tolerance: 3.0
+  window-ms: 2000
+  setbackvl: 6
+  decay: 0.1
+
+# WurstB+ ElytraGrimAccelerate: gliding position Y rewritten to realY + 2.5*(n).
+ElytraYSpike:
+  min-step: 2.4
+  quantum: 2.5
+  quantum-tolerance: 0.02
+  required-hits: 2
+  setbackvl: 6
+  decay: 0.1
+
+# WurstB+ GTpAura / TPServerEquivalent: split teleport path then attack.
+TeleportAuraPath:
+  max-distance: 6.0
+  window-ms: 50
+  setbackvl: 8
+  decay: 0.1
+
+# WurstB+ LeavesUtils silent rotate + restore (A -> B -> A within one tick).
+RotationSnapBack:
+  min-swing: 60.0
+  return-tolerance: 2.0
+  window-ms: 120
+  setbackvl: 6
+  decay: 0.1
+
+# Unfair Disabler (GrimDuplicateRotPlace): outgoing yaw shifted by 720 degrees.
+RotationOvershoot:
+  max-abs-yaw: 360.5
+  required-hits: 2
+  setbackvl: 8
+  decay: 0.05
+
+# zio NewGrimElytraFly: pitch pinned to -1.000 while gliding.
+GlidePitchLock:
+  target-pitch: -1.0
+  tolerance: 0.02
+  required-ticks: 15
+  setbackvl: 6
+  decay: 0.1
+
+# Frog Client (AlienV4 base) / Nattalie / OpenAstolfo lag disablers:
+# transactions are held back and flushed in bursts to inflate transaction ping.
+TransactionBacklogBurst:
+  min-age-ms: 400
+  window-ms: 2000
+  min-backlog: 6
+  max-move-gap-ms: 150
+  setbackvl: 15
+  decay: 0.2
+
+# Ping spoofers delay only keep-alive (or only transactions); the two RTT clocks diverge.
+PingClockMismatch:
+  sample-interval-ms: 2000
+  min-disagreement-ms: 500
+  min-samples: 4
+  max-plausible-ping-ms: 3000
+  setbackvl: 0
+  decay: 0.1
+
+# Myau-OpenTelly / Raven-Flux cadence: yaw locked to the 45-degree grid, pitch frozen.
+TellyRotationPhase:
+  min-placements: 10
+  grid-tolerance: 0.02
+  max-pitch-spread: 0.01
+  max-interval-ms: 250
+  setbackvl: 6
+  decay: 0.15
+
+# Nattalie NoSlow (Grim/DropC07, HighGrim/ItemDrop): drop the item to abort the use.
+ItemUseDropCycle:
+  window-ms: 200
+  min-cycles: 3
+  reset-ms: 10000
+  setbackvl: 6
+  decay: 0.15
+
+ItemUseInventoryClick:
+  window-ms: 250
+  min-cycles: 3
+  reset-ms: 10000
+  setbackvl: 6
+  decay: 0.15
+
+# Leader Lite NoSlow (Prediction/BlinkSemi) and Disabler C09: hotbar burst returning to origin.
+HeldSlotBurstCycle:
+  window-ms: 200
+  min-changes: 3
+  min-bursts: 2
+  setbackvl: 6
+  decay: 0.15
+
+# Leader Lite Blink (PULSE) / float packet buffer: periodic stall then clump.
+MovementBlinkPulse:
+  pause-ms: 150
+  burst-gap-ms: 30
+  min-periods: 4
+  min-period-ms: 400
+  max-period-ms: 2500
+  max-period-spread-ms: 60
+  setbackvl: 6
+  decay: 0.15
+
+# Leader Lite NoSlow (Food/Bow - Float): exact +0.001 Y step to stay airborne.
+FloatHoverOffset:
+  target-offset: 0.001
+  tolerance: 0.00003
+  required-hits: 2
+  min-horizontal: 0.02
+  setbackvl: 6
+  decay: 0.15
+
+# BetterMyau GRIM/SWITCH_ITEM and Yuri HypixelNoSlow: C09 out-and-back inside one tick.
+HeldSlotRoundTripCycle:
+  max-gap-ms: 15
+  min-cycles: 3
+  reset-ms: 3000
+  setbackvl: 6
+  decay: 0.15
+
+# BetterMyau GRIM_TICK and Yuri NoSlow/NCP: a release every tick with no matching use.
+ReleaseUseFlood:
+  window-ms: 1200
+  min-releases: 8
+  use-ratio: 3
+  setbackvl: 6
+  decay: 0.15
+
+# BetterMyau Grim2FullRotationFix: both axes nudged by less than one mouse count per packet.
+SubPixelRotationNoise:
+  max-delta: 0.003
+  required-hits: 12
+  setbackvl: 6
+  decay: 0.1
+
+# zio scripted rotations: alternating constant-amplitude yaw jitter.
+RotationJitterPattern:
+  magnitude-tolerance: 0.02
+  required-flips: 8
+  min-step: 0.01
+  max-step: 3.0
+  setbackvl: 5
+  decay: 0.15
+
+# Server-side client audit (KK Craft "SafeDog" style). Reads the client brand
+# (minecraft:brand / MC|Brand) and Forge mod list (FML|HS / fml:handshake) during the
+# handshake and matches printable strings against a cheat-client blacklist. Each hit feeds
+# vl-per-hit silent flags into the shared VL pool so the tiered bans can escalate.
+ModListAudit:
+  banned-mods:
+    - "wurst"
+    - "meteor"
+    - "liquidbounce"
+    - "future"
+    - "impact"
+    - "rusherhack"
+    - "huzuni"
+    - "aristois"
+    - "skyrim"
+    - "alien"
+    - "astra"
+    - "b5client"
+    - "telly"
+    - "kevinclient"
+    - "sigma"
+    - "novoline"
+    - "vape"
+    - "tenacity"
+    - "exhibition"
+    - "drip"
+    - "entropy"
+    - "moonclient"
+    - "myau"
+    - "yuri"
+    - "ordinary"
+    - "open-nilore"
+    - "openzio"
+    - "nucleus"
+    - "wurstb"
+    - "baritone"
+    - "freecam"
+    - "xray"
+    - "worlddownloader"
+    - "opai"
+    - "opalclient"
+    - "opal-client"
+    - "wtf.opal"
+    - "loftily"
+  banned-brands:
+    - "wurst"
+    - "meteor"
+    - "liquidbounce"
+    - "skyrim"
+    - "alien"
+    - "astra"
+    - "vape"
+    - "sigma"
+    - "novoline"
+    - "tenacity"
+    - "kevin"
+    - "b5"
+    - "yuri"
+    - "myau"
+    - "xray"
+    - "ghost"
+    - "cheat"
+    - "hacked"
+    - "kkb"
+    - "opai"
+    - "opal"
+    - "loftily"
+  vl-per-hit: 12
+  min-string-length: 3
+  audit-channels: true
+  setbackvl: 10
+  decay: 0.05
+
+# Unified auto-bridge / Scaffold path geometry (B5 / Skyrim / Kevin / Telly / TenSine).
+# Detects a rapid run of placements that are height-locked, equal-step, collinear and followed
+# by the player. Delay randomisation and 45-degree rotation do not change this geometry.
+ScaffoldPathLock:
+  min-placements: 8
+  max-interval-ms: 140
+  max-step-variation: 0.12
+  min-step: 0.7
+  max-step: 1.5
+  max-height-variance: 0.35
+  max-cross-product: 0.35
+  max-follow-distance: 1.8
+  required-runs: 2
+  setbackvl: 6
+  decay: 0.15
+
+# ============================================================
+# Tiered suspicion tag + escalating bans
+# Every check's VL (still inside the remove-violations-after window) is summed into one score.
+# When the score enters a tier, an invisible armor stand name tag is mounted on the player's
+# head showing the tier and a countdown; when the countdown ends the tier's ban command runs.
+# Tiers are decided by the session peak, so pausing to let VL decay does not drop a tier.
+# Permission grim.suspicion.bypass is fully immune to this mechanic (give it to staff).
+# ============================================================
+suspicion-tiers:
+  enabled: true
+  # Moderate: "Suspected cheating" tag, ban 1 hour when the countdown ends
+  moderate:
+    enabled: true
+    vl: 40
+    label: "&e&lSuspect &7VL &f%vl% &8| &f%seconds%s"
+    duration: "1h"
+    # Defaults to /tempban from Essentials / LiteBans / CMI. Change it if your server differs.
+    command: "tempban %player% %duration% [GrimAC] Suspected cheating VL=%vl%"
+    display-seconds: 15
+  # Heavy: "Cheating" tag, ban 1 day when the countdown ends
+  heavy:
+    enabled: true
+    vl: 90
+    label: "&c&lCheating &7VL &f%vl% &8| &f%seconds%s"
+    duration: "1d"
+    command: "tempban %player% %duration% [GrimAC] Cheating VL=%vl%"
+    display-seconds: 10
+  # Extreme: no wait, ban 30 days immediately (display-seconds: 0)
+  extreme:
+    enabled: true
+    vl: 200
+    label: "&4&lBlatant &7VL &f%vl% &8| &f%seconds%s"
+    duration: "30d"
+    command: "tempban %player% %duration% [GrimAC] Blatant cheating VL=%vl%"
+    display-seconds: 0
+
+# Skyrim (Alien derivative) Stuck: one packet throws the player 10,000 blocks out (C04 x+10000)
+# and then cancels every following C03. Vanilla moves at most ~10 blocks/tick (creative flight)
+# or ~30 (elytra); server teleports are skipped through lastPacketWasTeleport.
+PositionSpike:
+  min-blocks: 1000.0
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.1
+
+# Skyrim Disabler (inbound filter) / Stuck (cancels C0F): movement keeps flowing on the TCP
+# stream while every transaction acknowledgment disappears. Both packets come from the same
+# tick loop, so half the stream cannot be lost. Flags when a transaction stays unanswered for
+# min-age-ms while min-moves movement packets arrive after it. High ping is safe - one RTT
+# reply resets the counters.
+TransactionStarve:
+  min-age-ms: 800
+  min-moves: 12
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+
+# Astra Client (dev.Astra, Fabric 1.21.1) Velocity Grim/GrimV3: after cancelling
+# knockback in native code it injects a zero-displacement full position packet plus an
+# immediate START_DIGGING on the block under the feet to keep server prediction in sync.
+# Vanilla never digs the block under itself the instant knockback arrives, nor re-sends a
+# zero-displacement position packet. Both signals inside the knockback window => flag.
+KnockbackSyncSpoof:
+  zero-distance-sq: 0.0001
+  sync-window-ms: 120
+  foot-block-max-sq: 4.0
+  setbackvl: 8
+  decay: 0.15
+
+# Astra AntiPhase / Velocity injected sync packets: repeated full position packets whose
+# coordinates never change. A vanilla client sends flying/look packets while stationary,
+# never position packets with zero displacement. FlyingPacketBurst counts volume only, so
+# this check is complementary.
+ZeroDistancePositionSync:
+  zero-distance-sq: 0.0001
+  window-ms: 1000
+  min-syncs: 4
+  setbackvl: 6
+  decay: 0.15
+
+# Xylitol Fly/GrimGhostBlock: three complete PosLook packets in one burst,
+# A(x,y,z) -> (x,y-0.1,z) -> A with identical x/z and rotation. The 0.1 Y dip fakes a
+# landing; ZeroDistancePositionSync misses it because the dip is not zero.
+GhostBlockYoyo:
+  min-dip: 0.05
+  max-dip: 0.15
+  coord-tolerance: 0.01
+  rotation-tolerance: 0.01
+  max-window-ms: 300
+  min-sequences: 1
+  setbackvl: 6
+  decay: 0.2
+
+# Locked zero-jitter swing cadence (Vape v4 RandomClickDelayValue burst phase).
+# Requires N+ consecutive swing gaps locked to the same clean 1000/n ms value.
+AttackIntervalLock:
+  # Consecutive identical gaps required before flagging
+  required-run: 6
+  # Plausible CPS window; gap must equal 1000/n for some n in this range
+  min-cps: 4
+  max-cps: 20
+  # Allowed deviation (ms) from the exact 1000/n divisor
+  tolerance-ms: 1
+  setbackvl: 5
+  decay: 0.2
+
+AttackFlood:
+  # Max ATTACK packets in one tick (vanilla sends 1; 2 covers client/server tick offset)
+  max-per-tick: 2
+  # Alert cooldown while a single tick keeps exceeding the limit
+  flag-cooldown-ms: 400
+  setbackvl: 8
+PlaceItemMismatch:
+  # How many use/place packets may carry an item other than the held one before flagging.
+  min-mismatches: 4
+  # The mismatches must fall inside this window.
+  window-ms: 10000
+  # Alerts for one sustained mismatch burst are throttled to this.
+  flag-cooldown-ms: 2000
+  # Ignore the first seconds while the inventory is still syncing.
+  join-grace-ms: 5000
+  setbackvl: 8
+
+DamageFootUse:
+  # A block click counts only if the player took damage this recently.
+  damage-window-ms: 1500
+  # The 90-degree look may arrive this long after the click.
+  rotation-window-ms: 300
+  # |pitch| at or above this counts as "looking straight down".
+  min-pitch: 89.0
+  # Clicks needed inside the window before it flags.
+  min-hits: 3
+  window-ms: 60000
+  join-grace-ms: 5000
+  setbackvl: 8
+
+# Withheld teleport confirmation (drop TeleportConfirm / C06 so requiredSetBack never completes).
+# While the handshake is pending Grim blocks every movement packet and the server position
+# freezes, while the client keeps moving locally - the desync behind the six-block reach bypass.
+# Fires only when the client keeps sending packets that drift away from the teleport target.
+TeleportConfirmStarve:
+  # How long the teleport handshake may stay unresolved before it counts as withheld
+  max-pending-ms: 2000
+  # Minimum drifting position packets required inside that window
+  min-moves: 20
+  # Minimum distance (blocks) from the teleport target for a packet to count as drift
+  min-drift: 0.5
+  # Join grace period; ignore chunk loading and the spawn teleport
+  join-grace-ms: 8000
+  setbackvl: 15
+  decay: 0.1

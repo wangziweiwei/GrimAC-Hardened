@@ -18,6 +18,10 @@ Punishments:
       - "GroundSpoof"
       - "Timer"
       - "NoFall"
+      # Hardened: fly / GrimFly helpers
+      - "FlyUnloadedChunk"
+      - "FlyStationaryPacket"
+      - "HoverMotionY"
     # Threshold:Interval Command
     #
     # Example, to kick the player with the message "incorrect movement!" after 100 violations, with no interval
@@ -53,6 +57,14 @@ Punishments:
     checks:
       - "BadPackets"
       - "Crash"
+      # Hardened: packet flood / buffer replay / inventory & transaction desync
+      - "TransactionBypass"
+      - "PacketBufferFlush"
+      - "UseItemFlood"
+      - "FastBowPackets"
+      - "UseItemHandSwap"
+      - "FlyingPacketBurst"
+      - "InventoryPacketDesync"
     commands:
       - "20:20 [alert]"
       - "40:40 [webhook]"
@@ -78,6 +90,9 @@ Punishments:
       - "Break"
       - "TransactionOrder"
       - "Elytra"
+      # Hardened: auto-bridge cadence, NoWeb dig sequence
+      - "BridgeCadence"
+      - "NoWebSequenceAbuse"
     commands:
       - "10:5 [alert]"
       - "20:10 [webhook]"
@@ -88,8 +103,13 @@ Punishments:
       - "Interact"
       - "Killaura"
       - "Aim"
+      # Hardened: knockback-window attack storm, scripted silent rotation
+      - "VelocityAttackAbuse"
+      - "SilentRotationSpoof"
     commands:
-      - "20:40 [alert]"
+      - "10:10 [alert]"
+      - "20:20 [webhook]"
+      - "20:20 [proxy]"
   # As of 2.2.10, there are no AutoClicker checks and this is a placeholder. Grim will include AutoClicker checks in the future.
   Autoclicker:
     remove-violations-after: 300
@@ -97,3 +117,62 @@ Punishments:
       - "Autoclicker"
     commands:
       - "20:40 [alert]"
+  # Hardened: hitting an invisible honeypot decoy is conclusive cheating.
+  # Threshold is 1 so the very first confirmed hit alerts / webhooks / proxies.
+  Honeypot:
+    remove-violations-after: 600
+    checks:
+      - "HoneypotBot"
+    commands:
+      - "1:1 [alert]"
+      - "1:1 [webhook]"
+      - "1:1 [proxy]"
+  # Hardened (Round 2): EdgeGrimFlight / resync NoFall / rotation-noise / GrimPhase.
+  # Dedicated group with a low threshold because these are deterministic signatures.
+  Hardened:
+    remove-violations-after: 300
+    checks:
+      - "FlyYSig"
+      - "MicroYOffset"
+      - "RotationGridNoise"
+      - "PhaseTeleportPair"
+      - "TeleportAuraPath"
+      - "RotationSnapBack"
+      - "RotationOvershoot"
+      - "RotationJitterPattern"
+      - "GlidePitchLock"
+      - "TransactionBacklogBurst"
+      - "PingClockMismatch"
+      - "TellyRotationPhase"
+      - "ItemUseDropCycle"
+      - "ItemUseInventoryClick"
+      - "HeldSlotBurstCycle"
+      - "MovementBlinkPulse"
+      - "FloatHoverOffset"
+      - "HeldSlotRoundTripCycle"
+      - "ReleaseUseFlood"
+      - "DropItemFlood"
+      - "InvalidPlaceFace"
+      - "SubPixelRotationNoise"
+      - "AimGeometricConvergence"
+      - "AimSubMouseStep"
+      - "YawFullTurnOffset"
+      - "WindowConfirmationSpoof"
+      - "MovementSilenceWithActions"
+      - "PositionSpike"
+      - "TransactionStarve"
+      - "KnockbackSyncSpoof"
+      - "ZeroDistancePositionSync"
+      # SafeDog-style client audit + unified Scaffold path geometry
+      - "ModListAudit"
+      - "ScaffoldPathLock"
+      - "GhostBlockYoyo"
+      - "AttackIntervalLock"
+      - "AttackFlood"
+      - "PlaceItemMismatch"
+      - "DamageFootUse"
+      - "TeleportConfirmStarve"
+    commands:
+      - "5:5 [alert]"
+      - "15:15 [webhook]"
+      - "15:15 [proxy]"

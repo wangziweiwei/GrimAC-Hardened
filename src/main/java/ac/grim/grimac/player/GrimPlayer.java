@@ -86,6 +86,8 @@ public class GrimPlayer implements GrimUser {
     public UUID uuid;
     public final User user;
     public int entityID;
+    /** Wall-clock time of the last hurt status (2) sent for this player, 0 if never. */
+    public long lastDamageTakenMs;
     @Nullable
     public Player bukkitPlayer;
     // Start transaction handling stuff

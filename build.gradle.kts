@@ -37,6 +37,7 @@ val relocate: Boolean = project.findProperty("relocate")?.toString()?.toBoolean(
     ?: true
 
 repositories {
+    mavenLocal() // Locally built GrimAPI 1.0 (upstream jitpack commit was removed)
     maven {
         name = "papermc"
         url = uri("https://repo.papermc.io/repository/maven-public/")
@@ -71,13 +72,15 @@ dependencies {
 
     // Used for local testing:
     //implementation("ac.grim.grimac:GrimAPI:1.0")
-    implementation("com.github.grimanticheat:grimapi:05e31d62f2")
+    implementation("ac.grim.grimac:GrimAPI:1.0")
 
     implementation("net.kyori:adventure-text-minimessage:4.20.0")
     implementation("net.kyori:adventure-platform-bukkit:4.3.4")
 
     implementation("org.jetbrains:annotations:24.1.0")
-    compileOnly("org.geysermc.floodgate:api:2.0-SNAPSHOT")
+    compileOnly("org.geysermc.floodgate:api:2.0-SNAPSHOT") {
+        exclude(group = "org.geysermc", module = "common") // old transitive coord was removed upstream; unused by source
+    }
     compileOnly("com.viaversion:viaversion-api:5.0.4-SNAPSHOT")
     compileOnly("me.clip:placeholderapi:2.11.6")
     compileOnly("io.netty:netty-all:4.1.85.Final")

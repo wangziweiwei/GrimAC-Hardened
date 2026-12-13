@@ -3,10 +3,21 @@ package ac.grim.grimac.manager;
 import ac.grim.grimac.api.AbstractCheck;
 import ac.grim.grimac.checks.impl.aim.AimDuplicateLook;
 import ac.grim.grimac.checks.impl.aim.AimModulo360;
+import ac.grim.grimac.checks.impl.aim.AimGeometricConvergence;
+import ac.grim.grimac.checks.impl.aim.AimSnapTracking;
+import ac.grim.grimac.checks.impl.aim.AimSubMouseStep;
+import ac.grim.grimac.checks.impl.aim.RotationGridNoise;
+import ac.grim.grimac.checks.impl.aim.SubPixelRotationNoise;
+import ac.grim.grimac.checks.impl.aim.RotationJitterPattern;
+import ac.grim.grimac.checks.impl.aim.RotationOvershoot;
+import ac.grim.grimac.checks.impl.aim.RotationSnapBack;
+import ac.grim.grimac.checks.impl.aim.YawFullTurnOffset;
+import ac.grim.grimac.checks.impl.aim.SilentRotationSpoof;
 import ac.grim.grimac.checks.impl.aim.processor.AimProcessor;
 import ac.grim.grimac.checks.impl.badpackets.*;
 import ac.grim.grimac.checks.impl.breaking.*;
 import ac.grim.grimac.checks.impl.combat.Hitboxes;
+import ac.grim.grimac.checks.impl.combat.KeepSprintB;
 import ac.grim.grimac.checks.impl.combat.MultiInteractA;
 import ac.grim.grimac.checks.impl.combat.MultiInteractB;
 import ac.grim.grimac.checks.impl.combat.Reach;
@@ -15,9 +26,26 @@ import ac.grim.grimac.checks.impl.elytra.*;
 import ac.grim.grimac.checks.impl.exploit.ExploitA;
 import ac.grim.grimac.checks.impl.exploit.ExploitB;
 import ac.grim.grimac.checks.impl.exploit.ExploitC;
+import ac.grim.grimac.checks.impl.flight.FlyUnloadedChunk;
+import ac.grim.grimac.checks.impl.flight.FlyStationaryPacket;
+import ac.grim.grimac.checks.impl.flight.FlyYSig;
+import ac.grim.grimac.checks.impl.flight.HoverMotionY;
 import ac.grim.grimac.checks.impl.groundspoof.NoFall;
 import ac.grim.grimac.checks.impl.misc.ClientBrand;
+import ac.grim.grimac.checks.impl.misc.ModListAudit;
 import ac.grim.grimac.checks.impl.misc.GhostBlockMitigation;
+import ac.grim.grimac.checks.impl.misc.HoneypotBot;
+import ac.grim.grimac.checks.impl.misc.InventoryPacketDesync;
+import ac.grim.grimac.checks.impl.misc.FloatHoverOffset;
+import ac.grim.grimac.checks.impl.misc.MicroYOffset;
+import ac.grim.grimac.checks.impl.misc.MovementBlinkPulse;
+import ac.grim.grimac.checks.impl.misc.PhaseTeleportPair;
+import ac.grim.grimac.checks.impl.misc.PingClockMismatch;
+import ac.grim.grimac.checks.impl.misc.TeleportAuraPath;
+import ac.grim.grimac.checks.impl.misc.TransactionBacklogBurst;
+import ac.grim.grimac.checks.impl.misc.TransactionBypass;
+import ac.grim.grimac.checks.impl.misc.TransactionStarve;
+import ac.grim.grimac.checks.impl.misc.WindowConfirmationSpoof;
 import ac.grim.grimac.checks.impl.misc.TransactionOrder;
 import ac.grim.grimac.checks.impl.movement.*;
 import ac.grim.grimac.checks.impl.multiactions.*;
@@ -38,6 +66,8 @@ import ac.grim.grimac.checks.impl.vehicle.VehicleC;
 import ac.grim.grimac.checks.impl.vehicle.VehicleD;
 import ac.grim.grimac.checks.impl.velocity.ExplosionHandler;
 import ac.grim.grimac.checks.impl.velocity.KnockbackHandler;
+import ac.grim.grimac.checks.impl.velocity.KnockbackSyncSpoof;
+import ac.grim.grimac.checks.impl.velocity.VelocityAttackAbuse;
 import ac.grim.grimac.checks.type.*;
 import ac.grim.grimac.events.packets.PacketChangeGameState;
 import ac.grim.grimac.events.packets.PacketEntityReplication;
@@ -90,6 +120,8 @@ public class CheckManager {
                 .put(ActionManager.class, player.actionManager)
                 .put(TeamHandler.class, new TeamHandler(player))
                 .put(ClientBrand.class, new ClientBrand(player))
+                .put(ModListAudit.class, new ModListAudit(player))
+                .put(HoneypotBot.class, new HoneypotBot(player))
                 .put(NoFall.class, new NoFall(player))
                 .put(BadPacketsO.class, new BadPacketsO(player))
                 .put(BadPacketsA.class, new BadPacketsA(player))
@@ -113,17 +145,63 @@ public class CheckManager {
                 .put(BadPacketsV.class, new BadPacketsV(player))
                 .put(BadPacketsW.class, new BadPacketsW(player))
                 .put(BadPacketsY.class, new BadPacketsY(player))
+                .put(PacketBufferFlush.class, new PacketBufferFlush(player))
+                .put(FlyUnloadedChunk.class, new FlyUnloadedChunk(player))
+                .put(FlyElytraAbuse.class, new FlyElytraAbuse(player))
+                .put(FlyStationaryPacket.class, new FlyStationaryPacket(player))
+                .put(FlyingPacketBurst.class, new FlyingPacketBurst(player))
+                .put(AimSnapTracking.class, new AimSnapTracking(player))
+                .put(FastBowPackets.class, new FastBowPackets(player))
+                .put(SprintToggleSpam.class, new SprintToggleSpam(player))
+                .put(UseItemHandSwap.class, new UseItemHandSwap(player))
+                .put(UseItemFlood.class, new UseItemFlood(player))
+                .put(ItemUseDropCycle.class, new ItemUseDropCycle(player))
+                .put(ItemUseInventoryClick.class, new ItemUseInventoryClick(player))
+                .put(HeldSlotBurstCycle.class, new HeldSlotBurstCycle(player))
+                .put(HeldSlotRoundTripCycle.class, new HeldSlotRoundTripCycle(player))
+                .put(ReleaseUseFlood.class, new ReleaseUseFlood(player))
+                .put(DropItemFlood.class, new DropItemFlood(player))
+                .put(InvalidPlaceFace.class, new InvalidPlaceFace(player))
+                .put(ZeroDistancePositionSync.class, new ZeroDistancePositionSync(player))
+                .put(GhostBlockYoyo.class, new GhostBlockYoyo(player))
+                .put(TeleportConfirmStarve.class, new TeleportConfirmStarve(player))
+                .put(AttackIntervalLock.class, new AttackIntervalLock(player))
+                .put(AttackFlood.class, new AttackFlood(player))
+                .put(PlaceItemMismatch.class, new PlaceItemMismatch(player))
+                .put(DamageFootUse.class, new DamageFootUse(player))
                 .put(MultiActionsA.class, new MultiActionsA(player))
                 .put(MultiActionsB.class, new MultiActionsB(player))
                 .put(MultiActionsC.class, new MultiActionsC(player))
                 .put(MultiActionsD.class, new MultiActionsD(player))
                 .put(MultiActionsE.class, new MultiActionsE(player))
                 .put(TransactionOrder.class, new TransactionOrder(player))
+                .put(TransactionBypass.class, new TransactionBypass(player))
+                .put(TransactionBacklogBurst.class, new TransactionBacklogBurst(player))
+                .put(TransactionStarve.class, new TransactionStarve(player))
+                .put(WindowConfirmationSpoof.class, new WindowConfirmationSpoof(player))
+                .put(MovementSilenceWithActions.class, new MovementSilenceWithActions(player))
+                .put(PingClockMismatch.class, new PingClockMismatch(player))
+                .put(MovementBlinkPulse.class, new MovementBlinkPulse(player))
+                .put(FloatHoverOffset.class, new FloatHoverOffset(player))
                 .put(SprintA.class, new SprintA(player))
                 .put(VehicleA.class, new VehicleA(player))
                 .put(VehicleB.class, new VehicleB(player))
                 .put(VehicleC.class, new VehicleC(player))
                 .put(VehicleD.class, new VehicleD(player))
+                .put(FlyYSig.class, new FlyYSig(player))
+                .put(MicroYOffset.class, new MicroYOffset(player))
+                .put(PhaseTeleportPair.class, new PhaseTeleportPair(player))
+                .put(PositionSpike.class, new PositionSpike(player))
+                .put(KnockbackSyncSpoof.class, new KnockbackSyncSpoof(player))
+                .put(ElytraYSpike.class, new ElytraYSpike(player))
+                .put(GlidePitchLock.class, new GlidePitchLock(player))
+                .put(TeleportAuraPath.class, new TeleportAuraPath(player))
+                .put(RotationSnapBack.class, new RotationSnapBack(player))
+                .put(RotationOvershoot.class, new RotationOvershoot(player))
+                .put(RotationJitterPattern.class, new RotationJitterPattern(player))
+                .put(SubPixelRotationNoise.class, new SubPixelRotationNoise(player))
+                .put(AimGeometricConvergence.class, new AimGeometricConvergence(player))
+                .put(AimSubMouseStep.class, new AimSubMouseStep(player))
                 .put(SetbackBlocker.class, new SetbackBlocker(player)) // Must be last class otherwise we can't check while blocking packets
                 .build();
         positionCheck = new ImmutableClassToInstanceMap.Builder<PositionCheck>()
@@ -134,6 +212,9 @@ public class CheckManager {
                 .put(AimProcessor.class, new AimProcessor(player))
                 .put(AimModulo360.class, new AimModulo360(player))
                 .put(AimDuplicateLook.class, new AimDuplicateLook(player))
+                .put(SilentRotationSpoof.class, new SilentRotationSpoof(player))
+                .put(RotationGridNoise.class, new RotationGridNoise(player))
+                .put(YawFullTurnOffset.class, new YawFullTurnOffset(player))
 //                .put(Baritone.class, new Baritone(player))
                 .build();
         vehicleCheck = new ImmutableClassToInstanceMap.Builder<VehicleCheck>()
@@ -144,6 +225,8 @@ public class CheckManager {
                 .put(NegativeTimer.class, new NegativeTimer(player))
                 .put(ExplosionHandler.class, new ExplosionHandler(player))
                 .put(KnockbackHandler.class, new KnockbackHandler(player))
+                .put(VelocityAttackAbuse.class, new VelocityAttackAbuse(player))
+                .put(HoverMotionY.class, new HoverMotionY(player))
                 .put(GhostBlockDetector.class, new GhostBlockDetector(player))
                 .put(Phase.class, new Phase(player))
                 .put(Post.class, new Post(player))
@@ -153,6 +236,8 @@ public class CheckManager {
                 .put(DebugHandler.class, new DebugHandler(player))
                 .put(BadPacketsX.class, new BadPacketsX(player))
                 .put(NoSlow.class, new NoSlow(player))
+                .put(KeepSprintB.class, new KeepSprintB(player))
+                .put(InventoryPacketDesync.class, new InventoryPacketDesync(player))
                 .put(SprintB.class, new SprintB(player))
                 .put(SprintC.class, new SprintC(player))
                 .put(SprintD.class, new SprintD(player))
@@ -186,6 +271,9 @@ public class CheckManager {
                 .put(PositionPlace.class, new PositionPlace(player))
                 .put(RotationPlace.class, new RotationPlace(player))
                 .put(DuplicateRotPlace.class, new DuplicateRotPlace(player))
+                .put(BridgeCadence.class, new BridgeCadence(player))
+                .put(ScaffoldPathLock.class, new ScaffoldPathLock(player))
+                .put(TellyRotationPhase.class, new TellyRotationPhase(player))
                 .put(GhostBlockMitigation.class, new GhostBlockMitigation(player))
                 .build();
 
@@ -215,6 +303,7 @@ public class CheckManager {
                 .put(NoSwingBreak.class, new NoSwingBreak(player))
                 .put(FarBreak.class, new FarBreak(player))
                 .put(InvalidBreak.class, new InvalidBreak(player))
+                .put(NoWebSequenceAbuse.class, new NoWebSequenceAbuse(player))
                 .put(PositionBreakA.class, new PositionBreakA(player))
                 .put(PositionBreakB.class, new PositionBreakB(player))
                 .build();
