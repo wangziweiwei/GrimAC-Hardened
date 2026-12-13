@@ -828,3 +828,48 @@ TeleportConfirmStarve:
   join-grace-ms: 8000
   setbackvl: 15
   decay: 0.1
+
+# Attack target was behind the attacker's view cone.
+# Vanilla's getMouseOver only returns entities in front, so a target whose hitbox centre is
+# beyond this angle while still being attacked cannot come from an unmodified client.
+AttackDirection:
+  # Angle between the look vector and the eye->hitbox-centre vector that counts as "behind".
+  # 100 leaves room for victim position error at high ping plus the hitbox-centre offset.
+  max-angle: 100
+  # Only judge attacks inside normal combat range; beyond it the angle error grows with ping.
+  max-distance: 4.5
+  # Hits required inside the window before flagging (one desync is never enough).
+  min-hits: 2
+  window-ms: 5000
+  flag-cooldown-ms: 3000
+  join-grace-ms: 5000
+  setbackvl: 10
+  decay: 0.1
+
+# Every sight line from the eye to the victim was blocked by a full opaque cube.
+# The vanilla client raytraces blocks before entities, so this hit could not have been aimed.
+AttackThroughWall:
+  # Maximum attack distance to evaluate.
+  max-distance: 4.5
+  # Ray sampling step in blocks.
+  step: 0.2
+  # Fully blocked hits required inside the window (covers the block-sync delay window).
+  min-hits: 3
+  window-ms: 10000
+  flag-cooldown-ms: 3000
+  join-grace-ms: 5000
+  setbackvl: 10
+  decay: 0.1
+
+# Consecutive block placements faster than the 1.8 client's 4-tick rightClickDelayTimer.
+FastPlace:
+  # Placements closer together than this are impossible for the vanilla 1.8 client (~200 ms).
+  min-interval-ms: 120
+  # A gap above this breaks the run (normal building / combat interruption).
+  max-interval-ms: 1500
+  # Consecutive fast placements required before flagging.
+  required-fast: 4
+  flag-cooldown-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 6
+  decay: 0.15

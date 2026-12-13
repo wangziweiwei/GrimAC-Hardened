@@ -74,6 +74,9 @@ Punishments:
     checks:
       - "Reach"
       - "Hitboxes"
+      - "AttackDirection"
+      - "AttackThroughWall"
+      - "FastPlace"
     commands:
       - "5:5 [alert]"
       - "5:5 [webhook]"

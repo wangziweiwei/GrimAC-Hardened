@@ -1500,3 +1500,68 @@ CriticalsAttackSync:
 - `HARDENED_CHECKS` 追加两项（约 **109** 项）。
 
 > 边界说明：刻意没做"自动 JumpReset"检测。1.8 的击退 Y 分量 0.4 与跳跃初速 0.42 只差 0.02，被击退抬起与主动起跳在服务端不可区分；写过一版统计检测，仿真里"击退抬起"用例直接失败（会误判所有被打飞的玩家），遂放弃。同理，`dbf` / Parrot / Solar Eclipse / Astralis / XiaoMa / Xylitol 只发群链接，拿不到二进制，不做结论。
+
+---
+
+## 二十九、向 NoCheatPlus 与 Intave 借来的三条几何检测
+
+### 29.1 为什么要向外看
+
+前面二十八轮基本是"拿到样本 → 找缺口 → 补阈值"。这一轮换了方向：去读别家反作弊的源码，把已经验证过的**判定范式**搬过来。完整对比见 `GrimAC-反作弊横向对比与借鉴.md`。
+
+能读到实现的只有两家：NoCheatPlus（GPLv3，完整源码）和 Intave（source-available，11 个 check 的公开文档 + 源码镜像）。Matrix / Vulcan / Polar 闭源，Frequency / Themis 仓库已 401，只作为覆盖面参照。
+
+### 29.2 读出来的结论
+
+NoCheatPlus 真正的价值不是阈值，而是它**把"服务端不校验什么"列成了一张清单**：
+
+- `fight.direction` —— 服务端不看攻击时的朝向
+- `fight.visible` —— 服务端不看目标是否被方块挡住
+- `blockplace.fastPlace` —— 服务端不看两次放置的间隔
+
+Intave 把这套思路推到极致：`AttackRaytrace` 和 `InteractionRaytrace` 把客户端该做的射线全部重算一遍，并且**用客户端观测到的实体位置**来重放，从而不受延迟影响。
+
+而 Grim 这边：`Reach` 只量眼睛到命中盒最近点的距离（方向无关，背后 1.2 格的目标照样通过），`Hitboxes` 是一个空类，`MultiPlace` 只处理同一 tick。三条缝全在。
+
+### 29.3 `AttackDirection`
+
+```java
+look = (-sin(yaw)·cos(pitch), -sin(pitch), cos(yaw)·cos(pitch))
+dir  = normalize(hitboxCentre - eye)
+if (dot(look, dir) < cos(100°)) hits++;
+```
+
+- 100° 而不是 90°：多出的 10° 吸收高延迟下服务端位置与客户端所见位置的偏差。
+- 只判 `dist ≤ 4.5`，更远的攻击角度误差没有意义。
+- 单次不判，5 s 内 2 次才 flag —— 一次不同步（传送、区块重载）不会误封。
+- 排除旁观、载具、坐骑、死亡/非生物实体，进服 5 s 宽限。
+
+### 29.4 `AttackThroughWall`
+
+直接学 NCP `fight.visible` 最关键的取舍：**完全不读 yaw/pitch**，只问"眼睛到目标是否被挡"。这让假旋转、静默瞄准、rotation 不同步全部失效。
+
+- 九条视线：命中盒中心 + 八个角（内缩 0.08）；**任意一条通畅即通过**，处理目标站墙角。
+- 遮挡物只认 `CollisionBox.isFullBlock()`，半砖 / 楼梯 / 栅栏 / 门 / 箱子 / 蛛网 / 雪层由几何排除，不靠名字表。
+- 玻璃、树叶、冰、信标、粘液块按名字排除。
+- 射线跳过起点 0.6 格、终点 0.3 格，避免把自己身体方块和目标脚下方块算进去。
+- 3 次 / 10 s：同时过滤"别人刚放方块、客户端还没收到"的 100–300 ms 窗口。
+
+### 29.5 `FastPlace`
+
+1.8 客户端每次点击后把 `rightClickDelayTimer` 置 4，也就是 200 ms 硬下限。Scaffold 每 tick 放一块（50 ms），`MultiPlace` 管不到。
+
+- 间隔 `< 120 ms` 计一次，连续 4 个间隔才判；
+- `< 10 ms` 视为同 tick 突发，交给 `MultiPlace`，不重复计；
+- 间隔 `> 1.5 s` 断开连击，普通建造不会累积。
+
+### 29.6 验证
+
+- `sim_anticheat_borrow.py` **30/30 通过**：正面/侧向 90°/背向 180°、超距、宽限、冷却；实心墙/玻璃缺口/半砖/墙角一条通畅；50 ms 连发、200 ms 正常节奏、中断重置、同 tick 跳过。
+- `./gradlew shadowJar --offline` → **BUILD SUCCESSFUL**；jar **9,227,820** 字节（md5 `333abb02bc7e3baa8a11718f914cd993`）；四个 YAML 通过 `yaml.safe_load`；三个类与 en/zh 配置确认在包内。
+- `HARDENED_CHECKS` 追加三项，合计 **112**。
+
+### 29.7 刻意没借的东西
+
+- **Intave 的长周期 Heuristics（30–60 s）**：需要大样本才有置信度，本地实现要么无效要么误封；本轮三条都是"几何不可能"型判据，不依赖统计。
+- **点击熵 / 间隔方差**：1.8 每 tick 最多一次攻击，butterfly clicking 到 20 CPS 时间隔稳定 50 ms 完全合法，方差检测会连高 CPS 玩家一起封。`AttackIntervalLock` 只抓"所有间隔是同一个整数毫秒"，边界已到极限。
+- **NCP SurvivalFly 包络**：2018 年在没有 prediction 时的最优解，Grim 的逐 tick 模拟严格更强，搬过来只会得到两套互相矛盾的判定。

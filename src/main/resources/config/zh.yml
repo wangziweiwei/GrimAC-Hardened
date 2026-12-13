@@ -830,3 +830,47 @@ TeleportConfirmStarve:
   join-grace-ms: 8000
   setbackvl: 15
   decay: 0.1
+
+# 攻击目标位于玩家视锥背后。
+# 原版 getMouseOver 只返回视野内的实体，因此"命中盒中心在背后仍能打中"不可能来自未修改的客户端。
+AttackDirection:
+  # 视线与"眼睛→命中盒中心"连线的夹角超过此值即视为背对
+  # 100 度可吸收高延迟下的目标位置误差与命中盒中心偏移
+  max-angle: 100
+  # 仅在正常战斗距离内判定，距离越远角度误差越大
+  max-distance: 4.5
+  # 窗口内需要多少次背对攻击才判定（单次不同步不算）
+  min-hits: 2
+  window-ms: 5000
+  flag-cooldown-ms: 3000
+  join-grace-ms: 5000
+  setbackvl: 10
+  decay: 0.1
+
+# 从眼睛到目标的九条视线全部被完整不透明方块挡住。
+# 原版客户端先对方块做射线检测再检测实体，这种攻击无法瞄准。
+AttackThroughWall:
+  # 参与判定的最大攻击距离
+  max-distance: 4.5
+  # 射线采样步长（格）
+  step: 0.2
+  # 窗口内需要多少次"完全被挡"的攻击（覆盖方块同步延迟窗口）
+  min-hits: 3
+  window-ms: 10000
+  flag-cooldown-ms: 3000
+  join-grace-ms: 5000
+  setbackvl: 10
+  decay: 0.1
+
+# 连续放置间隔低于 1.8 客户端 4 tick（rightClickDelayTimer）的物理下限。
+FastPlace:
+  # 低于此间隔的连续放置不可能来自原版 1.8 客户端（约 200ms）
+  min-interval-ms: 120
+  # 超过此间隔视为断开，重置连击
+  max-interval-ms: 1500
+  # 需要连续多少次快速放置才判定
+  required-fast: 4
+  flag-cooldown-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 6
+  decay: 0.15

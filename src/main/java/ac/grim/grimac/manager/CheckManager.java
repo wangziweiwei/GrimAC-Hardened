@@ -16,6 +16,8 @@ import ac.grim.grimac.checks.impl.aim.SilentRotationSpoof;
 import ac.grim.grimac.checks.impl.aim.processor.AimProcessor;
 import ac.grim.grimac.checks.impl.badpackets.*;
 import ac.grim.grimac.checks.impl.breaking.*;
+import ac.grim.grimac.checks.impl.combat.AttackDirection;
+import ac.grim.grimac.checks.impl.combat.AttackThroughWall;
 import ac.grim.grimac.checks.impl.combat.Hitboxes;
 import ac.grim.grimac.checks.impl.combat.KeepSprintB;
 import ac.grim.grimac.checks.impl.combat.MultiInteractA;
@@ -113,6 +115,8 @@ public class CheckManager {
         // Include post checks in the packet check too
         packetChecks = new ImmutableClassToInstanceMap.Builder<PacketCheck>()
                 .put(Hitboxes.class, new Hitboxes(player))
+                .put(AttackDirection.class, new AttackDirection(player))
+                .put(AttackThroughWall.class, new AttackThroughWall(player))
                 .put(Reach.class, new Reach(player))
                 .put(PacketEntityReplication.class, new PacketEntityReplication(player))
                 .put(PacketChangeGameState.class, new PacketChangeGameState(player))
@@ -270,6 +274,7 @@ public class CheckManager {
                 .put(InvalidPlaceB.class, new InvalidPlaceB(player))
                 .put(AirLiquidPlace.class, new AirLiquidPlace(player))
                 .put(MultiPlace.class, new MultiPlace(player))
+                .put(FastPlace.class, new FastPlace(player))
                 .put(MultiActionsF.class, new MultiActionsF(player))
                 .put(FarPlace.class, new FarPlace(player))
                 .put(FabricatedPlace.class, new FabricatedPlace(player))
