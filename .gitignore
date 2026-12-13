@@ -19,6 +19,9 @@ build/
 .gradletasknamecache
 gradle-app.setting
 !gradle-wrapper.jar
+buildSrc/.kotlin
+/gradle.user.properties
+!/gradle.user.properties.example
 
 ##############################
 ## IntelliJ
@@ -66,3 +69,12 @@ nb-configuration.xml
 ## OS X
 ##############################
 .DS_Store
+
+##############################
+## Fabric
+##############################
+run/
+fabric/run/
+
+.ignored/
+/workspace.gradle.kts

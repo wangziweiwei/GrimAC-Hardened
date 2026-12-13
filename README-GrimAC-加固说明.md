@@ -1627,3 +1627,107 @@ Grim 完全没有 GUI 相关检测（#945 的评论直接写了「这不是 bypa
 - `sim_grim_audit.py` **28/28 通过**：命中盒上方/下方、`(0,0,0)` 空目标、1.9+ 跳过、容差内、两次不判、进服宽限、旁观/载具/骑乘；网内 0.28、网外 0.28、0.07 正常、3 tick 不判、击退宽限、传送重置、创造跳过；窗口内 3 次、宽限内、关闭后、无窗口、旁观、冷却。
 - `shadowJar` **BUILD SUCCESSFUL**；jar **9,237,286** 字节（md5 `34c27995d09ad552b374ac0f96775c19`）；三个类与 en/zh 配置确认在包内。
 - `HARDENED_CHECKS` 追加三项，合计 **115**。
+
+---
+
+## 三十一、合并上游 v2.3.74（跨 1059 个提交的重构）
+
+### 31.1 差距有多大
+
+本地基线是 **v2.3.71**（`d5fbbbffb`，2025-04-17），上游最新 tag 是 **v2.3.74**（2026-10-21）。中间 **1059 个提交**，不是补丁级更新，是三件事同时发生：
+
+| 维度 | 本地（v2.3.71） | 上游（v2.3.74） |
+| --- | --- | --- |
+| 工程结构 | 单模块 `src/main/java` | `common` / `bukkit` / `fabric` 多模块 |
+| PacketEvents | 2.8.0-SNAPSHOT | 2.14.1+addb80e |
+| Gradle | 8.13 | 9.8.2 |
+| 上游检测 | 98 | 127 |
+| 配置文件 | en / zh | 13 种语言 |
+
+`ded5c0f32 Restructure to help upstream forks`（2025-11-08）是分界点：包路径整体搬到 `common/`，Bukkit API 从共享层剥离。
+
+### 31.2 合并方式
+
+直接 `git merge v2.3.74`，git 的重命名检测把 68 个自定义检测自动搬到 `common/src/main/java/...`，剩下 83 个冲突：
+
+- **72 个 `AU`**（added-by-us）：文件已在新路径，内容原样保留
+- **5 个 `UU`**：README、`build.gradle.kts`、`GrimPlayer`、punishments en/zh
+- **6 个 `UD`**：`CheckManager`、`InitManager`、`PunishmentManager`、config en/zh、`PacketPlayerJoinQuit` 在上游被删除
+
+`UD` 的处理原则是「删旧文件、把改动重放进新文件」。`CheckManager` 的 68 行注册原样插入新 `processors` 构建器（放在 `SetbackBlocker` 之前，因为注释要求它在所有检查之后）；配置段的 62 个顶层 key 从旧 `config/en.yml` 逐段提取后追加到新文件末尾。
+
+### 31.3 API 迁移清单
+
+上游把 `checks/type` 下的一批抽象类换成了纯接口，编译报错逐层展开后一共六类：
+
+| 旧 | 新 | 影响文件 |
+| --- | --- | --- |
+| `PacketCheck`（类） | `PacketReceiveListener`（接口） | 54 |
+| `PostPredictionCheck` | `PostPredictionListener` + `PacketReceiveListener` | 5 |
+| `RotationCheck` | `RotationListener` | 3 |
+| `BlockBreakCheck` | `BlockBreakListener` | 1 |
+| `BlockPlaceCheck` 隐式监听 | 必须显式 `implements BlockPlaceListener` | 4 |
+| `flagAndAlert(s)` / `flagAndAlertWithSetback(s)` | `flag(s)` / `flagWithSetback(s)` | 68 |
+
+`@CheckData` 新增必填字段 `stableKey`（点分小写下划线，如 `grim.hardened.attack_direction`），否则 `getCheckName()` 返回 null，punishments 匹配与告警全部失效。68 个类统一补成 `grim.hardened.<snake_case>`。
+
+其余零散改名：
+
+- `player.xRot` / `player.yRot` → `player.pitch` / `player.yaw`
+- `RotationUpdate` 变成 record：`getDeltaYRot()` → `deltaYaw()`，`getTo()` → `newYaw()/newPitch()`
+- `player.transactionsSent` 元素由 `Pair<Short,Long>` → `ShortToLongPair(first, second)`
+- `entity.isLivingEntity()`（方法）→ `entity.isLivingEntity`（`TypedPacketEntity` 的字段）
+- `player.getInventory().getHeldItem()` → `player.inventory.getHeldItem()`
+- `player.resyncPose()` → `player.resyncGlidingState()`
+- `isFlying(PacketType)` 裸调用需要 `WrapperPlayClientPlayerFlying.isFlying(...)` 全限定
+- `checkManager.getPostPredictionCheck(X)` → `checkManager.processors.getInstance(X)`
+
+### 31.4 两处功能降级
+
+**头顶标记（`SuspicionTierManager`）**：原来在玩家头顶挂一个 `ArmorStand` 显示 "疑似外挂 / 外挂 / 超级暴力" 和倒计时。`common` 模块现在没有 Bukkit 依赖，这类代码编不过。处理方式是保留全部状态机——峰值 VL、分级、倒计时、升级重置、`tempban` 派发——只把"渲染名字"换成每 5 秒一条控制台日志。封禁命令改走 `PlatformServer.dispatchCommand`，在 Bukkit / Folia / Fabric 都能用。
+
+**蜜罐（`HoneypotManager`）**：本来就是纯 PacketEvents 发包生成的客户端假人，只借了 `Bukkit.getScheduler()`。改成 `getScheduler().getAsyncScheduler()`，逻辑一行未动。
+
+**`InvalidPlaceFace`**：上游在 v2.3.74 里自己做了一个同名同类（`scaffolding.InvalidPlaceFace`，判 `faceId < 0 || > 5`，1.8 特判 255），和本地那份功能重复。删掉本地的，用上游的——它的 `place.resync()` 比手动取消包更干净。
+
+### 31.5 构建
+
+Fabric 分支的 loom 插件要求 Java 25，而工程 toolchain 是 21，配置阶段就会失败。`settings.gradle.kts` 加了开关：
+
+```kotlin
+if (System.getenv("GRIM_SKIP_FABRIC") == null) {
+    include("fabric")
+    ...
+}
+```
+
+只出 Bukkit jar 时：
+
+```bash
+GRIM_SKIP_FABRIC=1 ./gradlew :bukkit:shadowJar
+```
+
+### 31.6 验证
+
+| 项目 | 结果 |
+| --- | --- |
+| `:common:compileJava` | BUILD SUCCESSFUL |
+| `:common:test` | BUILD SUCCESSFUL（上游单元测试全过） |
+| `:bukkit:shadowJar` | BUILD SUCCESSFUL |
+| 产物 | `grimac-bukkit-2.3.74-9c52264.jar`，13,391,034 字节，md5 `3b524236825b06a74c1c9b69edbb01f9` |
+| 检测类总数 | 194（上游 127 + 自定义 67） |
+| `@CheckData` 重名 / `stableKey` 重名 | 0 / 0 |
+| 注册但无监听接口的检查 | 0 |
+| punishments 里的检测名与类名不一致 | 0（en / zh 双份） |
+
+### 31.7 上游这轮带来的新检测
+
+35 个，主要集中在包序与交互：
+
+- **PacketOrder A–P（16 个）**：逐 tick 校验 C0F/C08/C09/C0A/C0B/C0C 的相对顺序
+- **Chat A–D（4 个）**：聊天包速率与内容异常
+- **Interact 系列（3 个）**：`InvalidInteractTarget`、`InvalidInteractCursor`、`SelfInteract`
+- **InvalidPlaceCursor / InvalidPlaceFace**：放置光标与面 id 越界
+- **BadPacketsB / J / Z**、**CrashI**、**SprintG**、**TimerLimit**、**VehicleE / F / Timer**
+
+其中 `PacketOrder` 系列与本地 68 项里的 `AttackFlood`、`PlaceItemMismatch`、`AttackInvalidEntity` 互补：上游管"顺序"，本地管"数量与内容"。
