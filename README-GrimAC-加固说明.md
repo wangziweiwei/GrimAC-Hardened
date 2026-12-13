@@ -1397,3 +1397,106 @@ AttackInvalidEntity:
 - `HARDENED_CHECKS` 与 punishments Hardened 组追加 `AttackInvalidEntity`（约 107 项）。
 
 > 边界说明：本轮只加 1 条检测。第 ③ 条的「点击物品是屏障」这一层没单独做——真正的换槽/拾取延迟会让客户端和服务端的槽内容短暂不一致，按内容比对必然误伤，而「使用中点击」的时序特征已经足够定性。`CPacketCustomPayload("test", {1})` 也不做通用拦截：1.8 上 Waila 一类模组走自定义通道是正常行为，只能靠 `ModListAudit` 的 brand/modlist 判定。
+
+---
+
+## 二十八、B 站客户端清查：NightX / Vapa PVP 的包级暴击
+
+### 28.1 样本来源
+
+B 站搜索接口抓 23 组关键词共 444 条视频，筛出 187 条客户端相关，逐条取简介 + WBI 签名评论区，得到 12 个可直链下载的客户端（其余只发 QQ 群/KOOK/Discord）。蓝奏云横跨八个域名和两代页面（新版 `isngis`+`apifile2`，旧版 `/fn?`+`ajaxfiles.php`），两条链路都实现后成功取到 9 个样本。完整 24 条清单见 `GrimAC-B站客户端清查.csv`，分析报告见 `GrimAC-B站客户端清查.md`。
+
+9 个样本里 6 个是纯 FPS/PVP 客户端（Melon、LabyMod、CMPack、Ares、BlazingPack、PixelClient），jar 内没有任何战斗模块；CMClient 是 Electron 启动器壳；真正带作弊模块的只有两个：
+
+- **NightX b131**（1.8.9 Forge，`net.aspw.client`，Augustus 分支，117 个模块）
+- **Vapa PVP 1.0.0**（1.20.4 Fabric，44 个模块）
+
+### 28.2 NightX 的模块对照
+
+| 模块 | 现有检测 |
+| --- | --- |
+| `KillAura` / `KillAuraRecode`（range 3.0–6.0） | `Reach`、`Hitboxes`、`MultiInteractA/B`、`AttackIntervalLock`、`AttackFlood` |
+| `AntiVelocity`（17 模式）/ `Velocity` / `LegitVelocity` | `Velocity`、`KnockbackHandler`、`VelocityAttackAbuse`、`KnockbackSyncSpoof` |
+| `Scaffold` / `LegitScaffold` | `RotationPlace`、`ScaffoldPathLock`、`TellyRotationPhase`、`BridgeCadence` |
+| `NoSlow`（custom / packetTrigger） | `NoSlow`、`UseItemHandSwap`、`ItemUseInventoryClick` |
+| `Speed` / `Flight`（aac/ncp/verus/vulcan/matrix） | `PredictionRunner`、`FlyYSig`、`VehiclePredictionRunner` |
+| `TPAura` | `TeleportAuraPath`、`PhaseTeleportPair` |
+| `BackTrack` / `FakeLag` / `Blink` | `PacketBufferFlush`、`MovementBlinkPulse`、`TransactionBacklogBurst` |
+| `PingSpoofer` | `PingClockMismatch` |
+| `Timer` | `Timer`、`NegativeTimer`、`TickTimer` |
+| `KeepSprint` / `WTap` | `KeepSprintB`、`SprintA–F` |
+| `AntiVoid`（illegalDupe） | `PositionSpike`、`ExploitA–C` |
+| `PacketMine` / `CivBreak` | `FastBreak`、`MultiBreak`、`NoSwingBreak` |
+| **`Criticals`（Packet / MiniJump）** | **无 → 本轮新增两条** |
+
+`Disabler` 的六个分支（aac/verus/matrix/vulcan/watchdog/ncp）里**没有 Grim**，说明 NightX 并未针对 Grim 做专门适配。
+
+### 28.3 为什么 Criticals 是空的
+
+`MicroYOffset` 只抓 ≤1e-5 的亚微米偏移，`NoFall` 只抓"声称在地面但不带坐标"的包。NightX 的微跳是 **0.0015–0.0625 米、带坐标、首包还标着 `onGround=true`**，正好从两个检测中间穿过去：
+
+```
+y + 0.0625 (onGround = true)
+y + 0.0015 (onGround = false)
+y + 0.0140 (onGround = false)
+y + 0.0015 (onGround = false)
+```
+
+物理事实只有一条：`onGround=true` 表示站在方块上，Y 不可能上升；真起跳初速 0.42、上台阶 0.5，都远大于 0.12。所以"原地不动 + 标地面 + 上升 3 mm~12 cm"只可能是重写过的包。
+
+### 28.4 新增 `GroundRiseCriticals`
+
+```java
+// 真移动、真跳、传送都会在这里被打断
+if (horizontal > maxHorizontal || Math.abs(dy) > maxRise) { reset(); return; }
+
+if (dy != 0.0) {
+    micro++;
+    if (flying.isOnGround() && dy > minRise) rises++;
+    if (micro >= requiredMicro && rises >= 1) flagAndAlert(...);
+}
+```
+
+判据不是统计而是几何：3 个微跳包里只要有 1 个标着 `onGround=true` 且上升，就不可能来自原版客户端。真实跳跃的 `0.42→0.33→0.24→0.15→0.08` 里后两包会被计入 `micro`，但 `rises` 恒为 0（空中），因此不判定；传送和进服 5 秒宽限直接清空状态。
+
+### 28.5 新增 `CriticalsAttackSync`
+
+部分客户端只用两个包：一个 `y+0.0625(onGround=true)` 紧跟一个 ATTACK，凑不满 3 个微跳包。单次"地面上升"本身已经是铁证，只要 500 ms 内有攻击跟进就判定：
+
+```java
+if (flying.isOnGround() && dy > 0.003 && dy <= 0.12 && horizontal <= 0.003) lastRiseMs = now;
+
+if (interact.getAction() == InteractAction.ATTACK
+        && now - lastRiseMs <= attackWindowMs) flagAndAlert("rise→attack in " + (now - lastRiseMs) + "ms");
+```
+
+配置（en/zh 同步）：
+
+```yaml
+GroundRiseCriticals:
+  min-rise: 0.003
+  max-rise: 0.12
+  max-horizontal: 0.003
+  required-micro: 3
+  window-ms: 400
+  flag-cooldown-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 8
+
+CriticalsAttackSync:
+  min-rise: 0.003
+  max-rise: 0.12
+  max-horizontal: 0.003
+  attack-window-ms: 500
+  flag-cooldown-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 8
+```
+
+### 28.6 验证
+
+- `sim_bili_clients.py` **17/17 全过**：NightX 四包序列命中；原版跳跃、站立、行走、上台阶、传送、进服宽限、慢速微跳、空中微堆、冷却节流均不误报；单包上升 + 250 ms 攻击命中，攻击在窗口外、真实跳跃、带水平位移、传送、冷却、进服宽限均不误报。
+- `./gradlew shadowJar --offline` → **BUILD SUCCESSFUL**；jar **9,216,996** 字节（md5 `e3f76688efdf97b02cd550eca2d41ad3`），四个 YAML `yaml.safe_load` 通过，新类与 en/zh 配置已确认打包。
+- `HARDENED_CHECKS` 追加两项（约 **109** 项）。
+
+> 边界说明：刻意没做"自动 JumpReset"检测。1.8 的击退 Y 分量 0.4 与跳跃初速 0.42 只差 0.02，被击退抬起与主动起跳在服务端不可区分；写过一版统计检测，仿真里"击退抬起"用例直接失败（会误判所有被打飞的玩家），遂放弃。同理，`dbf` / Parrot / Solar Eclipse / Astralis / XiaoMa / Xylitol 只发群链接，拿不到二进制，不做结论。

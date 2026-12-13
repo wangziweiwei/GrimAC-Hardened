@@ -1,0 +1,25 @@
+﻿序号,客户端,版本,平台,B站来源,下载方式,可否直接下载,类型,分析结论
+1,NightX b131,1.8.9 Forge,Java,BV1CpZFBSE5E（MC晓盟欣）,蓝奏云 ibWij3o401dg,是,作弊客户端（Augustus 分支，117 个模块）,Criticals 的 Packet/MiniJump 微跳序列新增两条检测；其余模块落在现有检测内
+2,Vapa PVP 1.0.0,1.20.4 Fabric,Java,BV1PPsp6KEDw（乐子tim）,蓝奏云 iRGPW4g2zlla / 密码 bhzu,是,作弊客户端（44 个模块）,1.20.4 走 Prediction 预测引擎；Criticals 同签名由新检测覆盖
+3,Melon Client 0.1-BETA,1.8.9,Java,BV1Ce411w7VV（纯白的真挚）,蓝奏云 ibgX40ik5zmb / 密码 3lian,是,FPS/PVP 客户端,无 KillAura/Reach/Velocity 等作弊模块
+4,LabyMod 3,1.8.9,Java,BV1S94y1Q7h3（BLADE拼命）,蓝奏云 iZ8f00809buj,是,PVP/FPS 客户端,无作弊模块
+5,CMPack 1.8.8,1.8.8,Java,BV1S94y1Q7h3,蓝奏云 iJ4AB080963c,是,PVP 客户端,jar 内无 module/hack/cheat 类
+6,Ares 3,1.8.9,Java,BV1S94y1Q7h3,蓝奏云 iRTdr08098ij,是,PVP/HUD 客户端,com.aresclient 仅有 visuals（HUD），无战斗模块
+7,BlazingPack 1.8.8,1.8.8,Java,BV1S94y1Q7h3,蓝奏云 iqObh08095xg,是,PVP 客户端,无作弊模块
+8,PixelClient,1.8.9,Java,BV1S94y1Q7h3,蓝奏云 ivHh8080945c,否（压缩包损坏）,PVP 客户端,RAR 解压 17 处错误，PixelClient.jar 为 0 字节
+9,CMClient 1.0.2,Electron,Windows,BV1dM4m1y79J（SysCrashed）,蓝奏云 ifpzu25cvtuf / 密码 gbnb,是,启动器,Electron 壳，app.asar 内无 Java 客户端本体
+10,Lunar Client 离线版,1.8.9,Java,BV19AV6zSEbf / BV1FZ4y1m7Q7,蓝奏云 ipZFw2ve9dej,是,FPS 客户端（非作弊）,无作弊模块，不在本报告检测范围
+11,dbf 客户端,1.8.9,Java,BV1RV4y1n7CZ（朝ごはんを食べたい）,蓝奏云文件夹 b02pcqf5g / 密码 4mzz,否（文件夹失效）,客户端,文件夹页无文件列表，链接已空
+12,Parrot,1.8.9,Java,BV1BW1VzPErS（FangDuan_liu）,无直链（群内）,否,公益客户端,无直链
+13,Solar Eclipse,1.8.9,Java,BV1fEyNz6Eek（GaleChannel_V2）,无直链（Discord）,否,HVH 客户端,无直链
+14,Astralis,1.8.9,Java,BV1uwyTzcExk（AssCheats）,无直链,否,HVH 客户端,无直链
+15,XiaoMa Client,1.8.9,Java,BV1zoyNzyE18（BQ2_Official）,无直链,否,客户端,无直链
+16,Xylitol,1.8.9,Java,BV12Rsh6AECh（Nacho1337）,仅 YouTube,否,HVH 客户端,无直链
+17,Qm 客户端,1.8.9,Java,BV1aNTy6AEPA（贝塔塔塔塔塔）,无直链,否,客户端,无直链
+18,MIN 客户端,1.8.9,Java,BV1o14y1q7ba（我是白刃不是白蛋）,KOOK 频道,否,客户端,无直链
+19,NeoRaven,1.8.9,Java,BV1Wx1yzAE92（Bihrys）,无直链,否,视觉客户端,无直链
+20,RC Client,1.8.9,Java,BV1LMsq6fEQv（神奇的浣熊）,无直链,否,客户端,无直链
+21,HK Client 1.4.1,0.14 基岩,Android,BV1VhH46pE6G,蓝奏云文件夹 b019w67n1g / 密码 hkaa,是（仅文件夹）,基岩客户端,非 Java，不在 Grim 检测范围
+22,Fscraft,0.14 基岩,Android,BV1yA8me3EVP（账号已注销）,蓝奏云 imEKJ25ekisd,是,基岩客户端,非 Java，不在 Grim 检测范围
+23,Rise 6.9.5 破解版,1.8.9,Java,BV1ybbr6vEoF（Yant呀）,GitHub NoHackClient/Rise-6.9.5,否（404）,作弊客户端,仓库已删除，只有教程视频
+24,Tenacity / Vape / Astolfo,多版本,Java,B站仅在对比视频出现,闭源,否,付费作弊客户端,与上一轮 100 客户端清查结论一致

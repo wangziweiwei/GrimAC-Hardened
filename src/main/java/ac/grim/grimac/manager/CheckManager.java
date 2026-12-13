@@ -30,6 +30,8 @@ import ac.grim.grimac.checks.impl.flight.FlyUnloadedChunk;
 import ac.grim.grimac.checks.impl.flight.FlyStationaryPacket;
 import ac.grim.grimac.checks.impl.flight.FlyYSig;
 import ac.grim.grimac.checks.impl.flight.HoverMotionY;
+import ac.grim.grimac.checks.impl.groundspoof.CriticalsAttackSync;
+import ac.grim.grimac.checks.impl.groundspoof.GroundRiseCriticals;
 import ac.grim.grimac.checks.impl.groundspoof.NoFall;
 import ac.grim.grimac.checks.impl.misc.ClientBrand;
 import ac.grim.grimac.checks.impl.misc.ModListAudit;
@@ -170,6 +172,8 @@ public class CheckManager {
                 .put(PlaceItemMismatch.class, new PlaceItemMismatch(player))
                 .put(DamageFootUse.class, new DamageFootUse(player))
                 .put(AttackInvalidEntity.class, new AttackInvalidEntity(player))
+                .put(GroundRiseCriticals.class, new GroundRiseCriticals(player))
+                .put(CriticalsAttackSync.class, new CriticalsAttackSync(player))
                 .put(MultiActionsA.class, new MultiActionsA(player))
                 .put(MultiActionsB.class, new MultiActionsB(player))
                 .put(MultiActionsC.class, new MultiActionsC(player))

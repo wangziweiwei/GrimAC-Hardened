@@ -172,6 +172,8 @@ Punishments:
       - "PlaceItemMismatch"
       - "DamageFootUse"
       - "AttackInvalidEntity"
+      - "GroundRiseCriticals"
+      - "CriticalsAttackSync"
       - "TeleportConfirmStarve"
     commands:
       - "5:5 [alert]"

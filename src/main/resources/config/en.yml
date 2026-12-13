@@ -768,6 +768,40 @@ DamageFootUse:
   window-ms: 60000
   join-grace-ms: 5000
   setbackvl: 8
+GroundRiseCriticals:
+  # Smallest upward step that counts as a "critical" micro-jump.
+  min-rise: 0.003
+  # Largest upward step still treated as a micro-jump (a real jump starts at 0.42).
+  max-rise: 0.12
+  # Horizontal displacement above this resets the burst (real movement / teleport).
+  max-horizontal: 0.003
+  # Micro-jumps needed inside the window before flagging.
+  required-micro: 3
+  # How long the burst may last.
+  window-ms: 400
+  # Alert cooldown between bursts.
+  flag-cooldown-ms: 2000
+  # Ignore the first seconds after join while chunks load.
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+CriticalsAttackSync:
+  # Smallest upward step that counts (0.003 = 3 mm).
+  min-rise: 0.003
+  # Largest upward step still impossible while "on ground" (a real jump starts at 0.42).
+  max-rise: 0.12
+  # Any horizontal displacement disqualifies the packet.
+  max-horizontal: 0.003
+  # The attack must arrive within this window after the synthetic rise.
+  attack-window-ms: 500
+  # Alert cooldown.
+  flag-cooldown-ms: 2000
+  # Ignore the first seconds after join.
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
 AttackInvalidEntity:
   # Positive entity ids the server never spawned: how many attacks before flagging.
   min-unknown-hits: 3

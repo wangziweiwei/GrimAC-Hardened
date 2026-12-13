@@ -770,6 +770,40 @@ DamageFootUse:
   window-ms: 60000
   join-grace-ms: 5000
   setbackvl: 8
+GroundRiseCriticals:
+  # 计为"暴击微跳"的最小上升量
+  min-rise: 0.003
+  # 仍视为微跳的最大上升量（真实起跳初速为 0.42）
+  max-rise: 0.12
+  # 水平位移超过此值即重置计数（真实移动 / 传送）
+  max-horizontal: 0.003
+  # 窗口内需要多少个微跳包才判定
+  required-micro: 3
+  # 一次连发允许持续的时间
+  window-ms: 400
+  # 两次告警之间的冷却
+  flag-cooldown-ms: 2000
+  # 进服后区块加载的宽限
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+CriticalsAttackSync:
+  # 计为上升的最小值（0.003 即 3 毫米）
+  min-rise: 0.003
+  # "在地面"状态下仍不可能出现的最大上升量（真实起跳为 0.42）
+  max-rise: 0.12
+  # 有任何水平位移即失去判定资格
+  max-horizontal: 0.003
+  # 攻击必须在这段时间内跟进
+  attack-window-ms: 500
+  # 告警冷却
+  flag-cooldown-ms: 2000
+  # 进服宽限
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
 AttackInvalidEntity:
   # 正数实体 ID 但服务端从未生成过：累计多少次攻击后判定
   min-unknown-hits: 3
