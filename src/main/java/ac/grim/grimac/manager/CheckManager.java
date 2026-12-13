@@ -18,6 +18,7 @@ import ac.grim.grimac.checks.impl.badpackets.*;
 import ac.grim.grimac.checks.impl.breaking.*;
 import ac.grim.grimac.checks.impl.combat.AttackDirection;
 import ac.grim.grimac.checks.impl.combat.AttackThroughWall;
+import ac.grim.grimac.checks.impl.combat.AttackHitVec;
 import ac.grim.grimac.checks.impl.combat.Hitboxes;
 import ac.grim.grimac.checks.impl.combat.KeepSprintB;
 import ac.grim.grimac.checks.impl.combat.MultiInteractA;
@@ -36,6 +37,7 @@ import ac.grim.grimac.checks.impl.groundspoof.CriticalsAttackSync;
 import ac.grim.grimac.checks.impl.groundspoof.GroundRiseCriticals;
 import ac.grim.grimac.checks.impl.groundspoof.NoFall;
 import ac.grim.grimac.checks.impl.misc.ClientBrand;
+import ac.grim.grimac.checks.impl.misc.GuiAction;
 import ac.grim.grimac.checks.impl.misc.ModListAudit;
 import ac.grim.grimac.checks.impl.misc.GhostBlockMitigation;
 import ac.grim.grimac.checks.impl.misc.HoneypotBot;
@@ -115,6 +117,9 @@ public class CheckManager {
         // Include post checks in the packet check too
         packetChecks = new ImmutableClassToInstanceMap.Builder<PacketCheck>()
                 .put(Hitboxes.class, new Hitboxes(player))
+                .put(AttackHitVec.class, new AttackHitVec(player))
+                .put(CobwebSpeed.class, new CobwebSpeed(player))
+                .put(GuiAction.class, new GuiAction(player))
                 .put(AttackDirection.class, new AttackDirection(player))
                 .put(AttackThroughWall.class, new AttackThroughWall(player))
                 .put(Reach.class, new Reach(player))

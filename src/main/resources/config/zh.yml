@@ -874,3 +874,39 @@ FastPlace:
   join-grace-ms: 5000
   setbackvl: 6
   decay: 0.15
+
+# 攻击命中点超出目标所有可能位置（仅 1.8 客户端）。
+# 1.8 的 use-entity 包携带绝对命中坐标，扩大命中盒会产生超出追踪盒的点。
+# 对应公开报告 #2451、#2802、#1212。
+AttackHitVec:
+  # 追踪盒外的容差，吸收一 tick 的姿态不同步、浮点误差与客户端/服务端实体位置差
+  tolerance: 0.25
+  # 窗口内需要多少次越界攻击
+  min-hits: 3
+  window-ms: 10000
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+# 蛛网内水平速度超过 1.8 拖拽上限。对应公开报告 #3039。
+CobwebSpeed:
+  # 1.8 蛛网每 tick 把每个水平轴乘 0.25：疾跑上限 0.072/tick
+  max-speed: 0.15
+  # 连续多少 tick 超限才判定
+  required-ticks: 4
+  join-grace-ms: 5000
+  # 击退在网内仍有 0.1/tick，爆炸更大
+  damage-grace-ms: 1500
+  setbackvl: 10
+  decay: 0.1
+
+# 服务器打开的容器仍在界面上时进行攻击或放置。对应公开报告 #945。
+GuiAction:
+  # OPEN_WINDOW 之后的往返宽限
+  open-grace-ms: 500
+  # 单个窗口内需要多少次操作
+  min-actions: 3
+  window-ms: 10000
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15

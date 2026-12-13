@@ -873,3 +873,40 @@ FastPlace:
   join-grace-ms: 5000
   setbackvl: 6
   decay: 0.15
+
+# Attack hit point outside every position the target can be at (1.8 clients only).
+# The 1.8 use-entity packet carries the absolute hit vector; an expanded hitbox produces a
+# point above/below the tracked boxes. Open reports #2451, #2802 and #1212.
+AttackHitVec:
+  # Slack around the tracked boxes, absorbing one tick of pose desync, float rounding and the
+  # client/server entity position difference.
+  tolerance: 0.25
+  # Out-of-box hits required inside the window.
+  min-hits: 3
+  window-ms: 10000
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+# Horizontal speed inside cobwebs above the 1.8 drag limit. Open report #3039.
+CobwebSpeed:
+  # 1.8 multiplies each horizontal axis by 0.25 in a web: sprinting tops out at 0.072/tick.
+  max-speed: 0.15
+  # Consecutive ticks above the limit before flagging.
+  required-ticks: 4
+  join-grace-ms: 5000
+  # Knockback still moves 0.1/tick inside a web; explosions more.
+  damage-grace-ms: 1500
+  setbackvl: 10
+  decay: 0.1
+
+# Attacked or placed while a server-opened container was still on screen. Open report #945.
+GuiAction:
+  # Round-trip allowance after OPEN_WINDOW before actions are judged.
+  open-grace-ms: 500
+  # Actions required inside one window.
+  min-actions: 3
+  window-ms: 10000
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
