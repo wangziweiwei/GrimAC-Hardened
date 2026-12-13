@@ -35,7 +35,7 @@ public class PunishmentManager implements ConfigReloadable {
             "SubPixelRotationNoise",
             "AimGeometricConvergence", "AimSubMouseStep", "YawFullTurnOffset",
             "WindowConfirmationSpoof", "MovementSilenceWithActions", "PositionSpike", "TransactionStarve", "KnockbackSyncSpoof", "ZeroDistancePositionSync",
-            "ModListAudit", "ScaffoldPathLock", "GhostBlockYoyo", "AttackIntervalLock", "TeleportConfirmStarve", "AttackFlood", "PlaceItemMismatch", "DamageFootUse"
+            "ModListAudit", "ScaffoldPathLock", "GhostBlockYoyo", "AttackIntervalLock", "TeleportConfirmStarve", "AttackFlood", "PlaceItemMismatch", "DamageFootUse", "AttackInvalidEntity"
     );
 
     GrimPlayer player;

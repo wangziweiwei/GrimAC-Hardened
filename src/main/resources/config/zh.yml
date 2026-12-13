@@ -770,6 +770,16 @@ DamageFootUse:
   window-ms: 60000
   join-grace-ms: 5000
   setbackvl: 8
+AttackInvalidEntity:
+  # 正数实体 ID 但服务端从未生成过：累计多少次攻击后判定
+  min-unknown-hits: 3
+  # 这些攻击必须落在这个时间窗内
+  window-ms: 10000
+  # DESTROY_ENTITIES 到达时已经在途的攻击属于正常情况
+  destroy-grace-ms: 2000
+  # 进服后实体追踪尚未就绪的宽限
+  join-grace-ms: 5000
+  setbackvl: 8
 
 # 抑制传送确认（吞掉 TeleportConfirm / C06，使 requiredSetBack 永不完成）。
 # 握手挂起期间 Grim 会取消所有移动包、服务端位置被冻结，而客户端本地仍在移动，

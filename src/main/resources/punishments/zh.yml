@@ -170,6 +170,7 @@ Punishments:
       - "AttackFlood"
       - "PlaceItemMismatch"
       - "DamageFootUse"
+      - "AttackInvalidEntity"
       - "TeleportConfirmStarve"
     commands:
       - "5:5 [alert]"

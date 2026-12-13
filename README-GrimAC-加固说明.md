@@ -1299,3 +1299,101 @@ else arm();                                 // 否则等 300ms 内跟进来的�
 - `sim_round20.py` **13/13 全过**：原版手持方块放置、空手右键、正常换槽后放置、3 次不一致均不报；Grim2365 连续异槽包命中且只报 1 次；VG2371 三次“受伤→脚下→pitch90”命中；单次受伤、空中搭塔、侧面放置、2 秒后点击、pitch 60–75、40 秒一次均不报。
 - `./gradlew shadowJar --offline` → **BUILD SUCCESSFUL**；新 jar **9,207,549** 字节（md5 `1f68127b485f602ce38d001bf71d785e`），两个新类与 en/zh 配置、punishments 均已打包。
 - `HARDENED_CHECKS` 与 punishments Hardened 组已追加 `PlaceItemMismatch`、`DamageFootUse`（约 106 项）。
+
+---
+
+## 二十七、Southside 1.8.9 源码（`SYNB666-blip`）+ `AttackInvalidEntity`（第二十一轮）
+
+### 27.1 样本
+
+| 链接 | 状态 | 规模 |
+|---|---|---|
+| `SYNB666-blip/Southside-sell-source` | **公开**，444 MB，最后推送 2025-07-18，描述「南方开源 不服来打」 | 1.1 GB 工作区，`dev/diona/southside` 下 136 个模块 |
+| `jiuxianqwq/QuickMarcoBounce` | **不可访问**（API 返回 `Not Found`，仓库私有或已删除） | — |
+
+这是 Southside 的 **1.8.9 分支**（`net/minecraft/...` MCP 名、`SPacketConfirmTransaction`、ViaVersion 兼容层），与第十九轮分析的 `SouthsideFix2.3.4.jar`（1.20.5+，`class_xxxx` 官方映射）是同一个团队的两套代码，模块名字对得上，实现完全不同。
+
+`Disabler` 只有 `Grim` 一个模式，四个开关：`Grim Post`、`Grim No Slow`、`Grim Rotation`、`Grim Blink`。
+
+### 27.2 逐条手法
+
+**① `Grim Post`：入站包整体延后一 tick + 事务重放队列。**
+`SPacketConfirmTransaction.readPacketData` 里，只要 `actionNumber < 0` 就把 id 塞进 `pingPackets` 队列；`NetHandlerPlayClient` 不再立即回 `C0F`，等 `fixC0F` 被调用时把队列里的 id **按顺序一次性回出去**。配合 `mc.preProcessedTasks` 把 S08/S19/S0C 等入站包整体推到下一 tick 处理。
+
+**② `Grim Blink`：每 tick 硬编码 `CPacketConfirmTransaction(1, (short) 1, true)`。**
+窗口 1 从未被打开，action 1 也从未下发过，纯粹是拿一个不存在的确认包刷服务端记账。
+
+**③ `Grim No Slow`（默认关闭）：点击一个不存在的物品。**
+```java
+new CPacketClickWindow(0, 36, 0, ClickType.SWAP, new ItemStack(Block.getBlockById(166)), (short) 0)
+```
+窗口 0 的 36 号槽（快捷栏第一格）做 SWAP，但**包里带的点击物品是屏障方块（id 166）**——玩家手里根本没有屏障。代码里 `count % 4 == 0` 触发，也就是边吃东西边每 4 tick 点一次。
+
+**④ `Grim No Slow` 的另一半：干脆不发使用包。**
+把 `CPacketPlayerTryUseItem` 换成对 `(998, 244, 353)`、面朝 EAST 的 `TryUseItemOnBlock`——一个一千格外、永远不存在的方块。
+
+**⑤ `Velocity · Grim`：6 连击 + 冲刺开关 + 打空气。**
+`attackNull()` 直接 `CPacketUseEntity(-123123)`——对负数实体 ID 发 ATTACK。前面再补 6 组 `swing + attack`，中间夹 `START_SPRINTING` / `STOP_SPRINTING`。
+
+**⑥ `Flight · GrimVertical`：瞬移包 + 2 倍加速。**
+```java
+sendPacketNoEvent(new CPacketPlayer.Position(posX + 114514, -1, posZ + 1919180, false));
+mc.getTimer().tickLength = 50F / timerValue;   // timerValue 最大 2.0
+```
+收到 S08 后触发一次，之后靠 `playerStuckTicks++` 维持。
+
+**⑦ `Timer`：余额制加速。** `balance += 50`（每个 C03）、`balance -= release.passed()`，只有余额低于 -200 才把 `tickLength` 压到 `50 / min(2.0, 1 + balanceTick/20)`，也就是**把加速摊平到 2 倍以内**，专门躲固定倍率检测。
+
+**⑧ `Stuck`：取消全部 `C03` + 扣住 `C0F`，直到 S08 到达才恢复；关闭时补一个 `x + 1000` 的位置包。**
+
+**⑨ `AutoPhase`：`CPacketConfirmTransaction(0, (short) 0, true)` 用于相位。**
+
+### 27.3 覆盖判定
+
+| 手法 | 现有检测 | 结论 |
+|---|---|---|
+| 入站延后 + 事务重放 | `TransactionOrder`、`TransactionBacklogBurst`、`TransactionStarve` | 覆盖 |
+| `C0F(1, 1)` 每 tick | `WindowConfirmationSpoof`（窗口 1 从未打开） | 覆盖 |
+| 边吃边点 `ClickWindow` | `ItemUseInventoryClick`（3 次「使用中点击」即判定） | 覆盖，第 ③ 条也落在里面 |
+| 点 1000 格外的方块 | `FarPlace`（超出 `BLOCK_INTERACTION_RANGE` 即判） | 覆盖 |
+| 6 连击消击退 | `AttackFlood`（单 tick 第 3 个 ATTACK 即判） | 覆盖 |
+| 冲刺开关抖动 | `SprintToggleSpam` | 覆盖 |
+| `CPacketUseEntity(-123123)` | **无** | → **新增 `AttackInvalidEntity`** |
+| 瞬移包 `x + 114514` | `PositionSpike`（>256 格，跳过 S08 后的包） | 覆盖 |
+| 余额制 2 倍 Timer | 原生 `Timer`（余额制，同一套模型） | 覆盖，客户端只是把额度摊平 |
+| 取消 C03 + 扣 C0F | `MovementSilenceWithActions`、`TeleportConfirmStarve` | 覆盖 |
+| `C0F(0, 0)` 相位 | 窗口 0 被 `WindowConfirmationSpoof` 放行，`TransactionBypass` 也跳过非负 id | **灰区，不加**：`C0F(0,0)` 与插件自己的事务无法区分 |
+
+### 27.4 新增 `AttackInvalidEntity`
+
+```java
+// 负数 id：协议层不可能出现，一个包即判
+if (entityId < 0) { flagAndAlert("negative id=" + entityId); return; }
+
+// 正数 id：服务端从未生成过
+if (player.compensatedEntities.getEntity(entityId) != null) { unknownHits = 0; return; }
+Long removed = destroyedAt.get(entityId);          // 监听 DESTROY_ENTITIES 记录
+if (removed != null && now - removed <= 2000) return;   // 已在途的点击
+if (++unknownHits >= 3 && now - lastFlagMs >= 1000) flagAndAlert(...);
+```
+
+判定依据是协议本身：实体 ID 从 0 开始的单调计数器分配（单机和所有服务端实现都一样，Bukkit 的实体 id 就是网络 id），**负数不可能出现在包里**；而 TCP 保证 spawn 一定在处理攻击之前到达，所以打一个从未进过实体表的 id 也不是原版行为。`DESTROY_ENTITIES` 后 2 秒的宽限用来吸收「点击已经在途、实体刚好死亡」这一正常竞态；进服 5 秒内的追踪未就绪同样跳过；旁观者与载具上的玩家不判。
+
+配置（en/zh 同步）：
+
+```yaml
+AttackInvalidEntity:
+  min-unknown-hits: 3
+  window-ms: 10000
+  destroy-grace-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 8
+```
+
+### 27.5 验证
+
+- `sim_attack_invalid_entity.py` **11/11 全过**：`-123123` 单包命中、500 ms 内 10 个 `-1` 只报 1 次；跟踪中的实体连打 5 次不报；未知 id 两次不报、三次命中、9 次只报 1 次、35 秒摊开不报；实体销毁后 300 ms 内的点击不报、5 秒后命中；进服宽限内不报、宽限外命中。
+- `./gradlew shadowJar --offline` → **BUILD SUCCESSFUL**；jar **9,210,748** 字节（md5 `f069748b6545971408e692472b951ec4`），四个 YAML 均 `yaml.safe_load` 通过，新类与 en/zh 配置、punishments 均已打包。
+- `HARDENED_CHECKS` 与 punishments Hardened 组追加 `AttackInvalidEntity`（约 107 项）。
+
+> 边界说明：本轮只加 1 条检测。第 ③ 条的「点击物品是屏障」这一层没单独做——真正的换槽/拾取延迟会让客户端和服务端的槽内容短暂不一致，按内容比对必然误伤，而「使用中点击」的时序特征已经足够定性。`CPacketCustomPayload("test", {1})` 也不做通用拦截：1.8 上 Waila 一类模组走自定义通道是正常行为，只能靠 `ModListAudit` 的 brand/modlist 判定。

@@ -169,6 +169,7 @@ public class CheckManager {
                 .put(AttackFlood.class, new AttackFlood(player))
                 .put(PlaceItemMismatch.class, new PlaceItemMismatch(player))
                 .put(DamageFootUse.class, new DamageFootUse(player))
+                .put(AttackInvalidEntity.class, new AttackInvalidEntity(player))
                 .put(MultiActionsA.class, new MultiActionsA(player))
                 .put(MultiActionsB.class, new MultiActionsB(player))
                 .put(MultiActionsC.class, new MultiActionsC(player))

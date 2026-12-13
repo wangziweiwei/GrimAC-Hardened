@@ -768,6 +768,16 @@ DamageFootUse:
   window-ms: 60000
   join-grace-ms: 5000
   setbackvl: 8
+AttackInvalidEntity:
+  # Positive entity ids the server never spawned: how many attacks before flagging.
+  min-unknown-hits: 3
+  # Those attacks must fall inside this window.
+  window-ms: 10000
+  # Attacks already in flight when DESTROY_ENTITIES arrives are legitimate.
+  destroy-grace-ms: 2000
+  # Ignore the first seconds of the session while entity tracking warms up.
+  join-grace-ms: 5000
+  setbackvl: 8
 
 # Withheld teleport confirmation (drop TeleportConfirm / C06 so requiredSetBack never completes).
 # While the handshake is pending Grim blocks every movement packet and the server position
