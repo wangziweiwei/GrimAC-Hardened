@@ -1,6 +1,7 @@
 package ac.grim.grimac.checks.impl.badpackets;
 
 import ac.grim.grimac.api.config.ConfigManager;
+import ac.grim.grimac.utils.AttackPacketUtil;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
@@ -49,7 +50,7 @@ public class AttackFlood extends Check implements PacketReceiveListener {
             return;
         }
 
-        if (event.getPacketType() != PacketType.Play.Client.INTERACT_ENTITY) {
+        if (!AttackPacketUtil.isAttack(event)) {
             return;
         }
 
@@ -57,12 +58,7 @@ public class AttackFlood extends Check implements PacketReceiveListener {
             return;
         }
 
-        WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-        if (interact.getAction() != WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-            return;
-        }
-
-        lastEntityId = interact.getEntityId();
+        lastEntityId = AttackPacketUtil.getEntityId(event);
         attacks++;
 
         if (attacks <= maxPerTick) {

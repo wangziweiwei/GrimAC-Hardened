@@ -27,6 +27,7 @@ public class PunishmentManager implements ConfigReloadable {
             "AttackHitVec", "CobwebSpeed", "GuiAction", "AttackDirection", "AttackThroughWall", "ModListAudit",
             "HoneypotBot", "PacketBufferFlush", "FlyUnloadedChunk", "FlyElytraAbuse", "FlyStationaryPacket", "FlyingPacketBurst",
             "AimSnapTracking", "FastBowPackets", "SprintToggleSpam", "UseItemHandSwap", "UseItemFlood", "ItemUseDropCycle",
+            "ItemUseAbortCycle", "SprintWhileUsing", "FrozenAttack", "FlyingToggleFlood", "BlockHitAttackCycle", "FakeCritPacket", "ElytraNoFall",
             "ItemUseInventoryClick", "HeldSlotBurstCycle", "HeldSlotRoundTripCycle", "ReleaseUseFlood", "DropItemFlood", "InvalidPlaceFace",
             "ZeroDistancePositionSync", "GhostBlockYoyo", "TeleportConfirmStarve", "AttackIntervalLock", "AttackFlood", "PlaceItemMismatch",
             "DamageFootUse", "AttackInvalidEntity", "GroundRiseCriticals", "CriticalsAttackSync", "TransactionBypass", "TransactionBacklogBurst",
@@ -35,7 +36,8 @@ public class PunishmentManager implements ConfigReloadable {
             "GlidePitchLock", "TeleportAuraPath", "RotationSnapBack", "RotationOvershoot", "RotationJitterPattern", "SubPixelRotationNoise",
             "AimGeometricConvergence", "AimSubMouseStep", "SilentRotationSpoof", "RotationGridNoise", "YawFullTurnOffset", "VelocityAttackAbuse",
             "HoverMotionY", "KeepSprintB", "InventoryPacketDesync", "FastPlace", "BridgeCadence", "ScaffoldPathLock",
-            "TellyRotationPhase", "NoWebSequenceAbuse"
+            "TellyRotationPhase", "NoWebSequenceAbuse", "HeldSlotIntermediateChain", "NoFallDescentSpoof",
+            "VelocityDigExempt", "UseItemRestart", "CollisionSpeedBoost"
     );
 
     private final GrimPlayer player;

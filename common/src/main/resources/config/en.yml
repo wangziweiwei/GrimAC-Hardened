@@ -119,6 +119,18 @@ NoSlow:
     # Decay's when the player uses an item AND is slowed by it
     decay: 0.05
 
+SprintWhileUsing:
+    # Horizontal speed (blocks/tick) a slowed player cannot reach.
+    # Vanilla 1.8: walk 0.2158, sprint 0.2873, item-use multiplier 0.2 -> 0.043-0.057
+    min-speed: 0.15
+    # Ticks in a row the condition must hold before flagging
+    min-ticks: 3
+    # Ignore the check right after taking damage (knockback pushes players)
+    damage-grace-ms: 1200
+    join-grace-ms: 5000
+    setbackvl: 5
+    decay: 0.1
+
 Knockback:
     # How much should we multiply total advantage by when the player is legit
     setback-decay-multiplier: 0.999
@@ -544,6 +556,30 @@ ItemUseDropCycle:
   setbackvl: 6
   decay: 0.15
 
+ItemUseAbortCycle:
+  # A use terminated this soon after it started is an abort, not a natural end
+  abort-window-ms: 250
+  # A new use this soon after an abort closes one loop iteration
+  restart-window-ms: 900
+  # Iterations required before flagging
+  min-cycles: 4
+  reset-ms: 10000
+  # Hand swaps during a use count immediately, they have no vanilla purpose
+  swap-counts-immediately: true
+  setbackvl: 6
+  decay: 0.15
+
+FlyingToggleFlood:
+  # Consecutive bare C03 (no position, no rotation) tolerated before one group counts.
+  # A 1.8 client sends at most one per tick, and normally one per 20 ticks.
+  max-bare-run: 3
+  # Odd groups required before flagging; a single desynced pair is not enough.
+  required-pairs: 3
+  # Two bare packets closer than this belong to the same tick window.
+  pair-window-ms: 120
+  setbackvl: 6
+  decay: 0.15
+
 ItemUseInventoryClick:
   window-ms: 250
   min-cycles: 3
@@ -822,6 +858,128 @@ DamageFootUse:
   join-grace-ms: 5000
   setbackvl: 8
 
+BlockHitAttackCycle:
+  # How soon after releasing the use item the attack has to follow.
+  release-before-ms: 120
+  # How soon after that attack the use item has to be re-enabled.
+  reuse-after-ms: 500
+  # Complete release -> attack -> re-use cycles required before flagging.
+  min-cycles: 4
+  # Window for counting cycles.
+  reset-ms: 10000
+  flag-cooldown-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 6
+  decay: 0.15
+
+VelocityDigExempt:
+  # A full position packet whose displacement from the previous position is at most this squared value.
+  zero-distance-sq: 0.0001
+  # Maximum time between the zero-distance packet and the finish-dig that follows it.
+  sync-window-ms: 150
+  # Maximum distance between the player and the block being finished without a start.
+  max-block-distance: 3.5
+  flag-cooldown-ms: 500
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+UseItemRestart:
+  # Window in which re-sent USE_ITEM packets are counted as restarts of the same use.
+  repeat-window-ms: 1000
+  # Two vanilla use packets sent together for both hands arrive with a near-zero gap; ignore those.
+  min-gap-ms: 20
+  # Number of restarts inside the window before flagging.
+  min-restarts: 3
+  flag-cooldown-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 6
+  decay: 0.15
+
+CollisionSpeedBoost:
+  # Horizontal speed (blocks/tick) above the vanilla ground sprint cap (0.2873).
+  min-speed: 0.31
+  # Consecutive movement packets that must exceed the speed while an entity is colliding.
+  required-ticks: 8
+  # Minimum colliding entities reported by Grim's uncertainty handler.
+  min-colliding-entities: 1
+  min-packet-gap-ms: 20
+  max-packet-gap-ms: 120
+  # Player attribute speed above this (speed potions) disables the check.
+  max-attribute-speed: 0.135
+  join-grace-ms: 5000
+  damage-grace-ms: 1500
+  flag-cooldown-ms: 2000
+  setbackvl: 8
+  decay: 0.15
+
+NoFallDescentSpoof:
+  # Smallest downward speed per position packet (blocks/tick) counted as a fall.
+  min-speed: 0.05
+  # Largest speed still treated as the spoof; real terminal velocity (3.92) is above this.
+  max-speed: 0.75
+  # Consecutive deltas must stay within this tolerance of the first delta.
+  dy-tolerance: 0.01
+  # Number of consecutive equal deltas required before flagging.
+  min-ticks: 5
+  # Total descent (blocks) required across the run.
+  min-drop: 0.4
+  # Maximum gap between consecutive position packets.
+  max-move-age-ms: 250
+  flag-cooldown-ms: 3000
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+HeldSlotIntermediateChain:
+  # Maximum gap between consecutive HELD_ITEM_CHANGE packets in one chain.
+  window-ms: 20
+  # Adjacent slot changes (each +-1) required to count as a chain.
+  min-changes: 3
+  # Separate chains required before flagging.
+  min-chains: 2
+  # Window for counting chains.
+  reset-ms: 5000
+  setbackvl: 6
+  decay: 0.15
+
+ElytraNoFall:
+  # Minimum downward speed (blocks per movement packet) when the elytra was opened.
+  min-fall-speed: 0.35
+  # Maximum |landing Y - activation Y| for the landing to count as "same height".
+  max-net-y: 0.06
+  # The player must never have sunk further than this below the activation height.
+  max-drop: 0.10
+  # Maximum time between START_FALL_FLYING and the next on-ground packet.
+  max-window-ms: 1200
+  # Consecutive falling packets must be at most this far apart to yield a speed.
+  max-move-age-ms: 250
+  min-hits: 2
+  hit-window-ms: 12000
+  flag-cooldown-ms: 3000
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+FakeCritPacket:
+  # Smallest vertical excursion (blocks) that counts as a fake crit packet.
+  min-offset: 0.02
+  # Largest excursion still treated as a fake crit (real falls keep moving).
+  max-offset: 0.6
+  # Tolerance for the restoring position to match the tick baseline.
+  restore-tolerance: 0.02
+  horizontal-tolerance: 0.02
+  # Both packets must belong to the same tick window.
+  max-window-ms: 35
+  # The tick baseline packet may be at most this old.
+  max-baseline-age-ms: 250
+  min-hits: 2
+  reset-ms: 5000
+  flag-cooldown-ms: 1500
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
 GroundRiseCriticals:
   # Smallest upward step that counts as a "critical" micro-jump.
   min-rise: 0.003
@@ -904,6 +1062,25 @@ AttackDirection:
 
 # Every sight line from the eye to the victim was blocked by a full opaque cube.
 # The vanilla client raytraces blocks before entities, so this hit could not have been aimed.
+
+FrozenAttack:
+  # Movement silence required before an attack is judged. A 1.8 client sends a
+  # bare C03 once per second while standing still, so anything below ~1000 is
+  # unsafe.
+  min-silence-ms: 1400
+  # Attacks needed inside the silence before flagging.
+  min-attacks: 3
+  # Queued packets arrive in a burst; clicks that are closer than this are
+  # treated as a flush and not counted.
+  min-attack-gap-ms: 150
+  # Require a transaction reply received after the silence started. Proves the
+  # connection is alive, so the freeze was deliberate.
+  require-transaction-flow: true
+  # Cancel the attack packet that triggered the flag.
+  cancel-attacks: true
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.1
 
 AttackThroughWall:
   # Maximum attack distance to evaluate.

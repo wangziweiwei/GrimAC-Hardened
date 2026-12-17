@@ -129,6 +129,18 @@ NoSlow:
     # 当玩家使用一个物品并被它减慢时衰减多少VL
     decay: 0.05
 
+SprintWhileUsing:
+    # 被减速的玩家不可能达到的水平速度（格/游戏刻）
+    # 1.8 原版：行走 0.2158，疾跑 0.2873，使用物品乘数 0.2 -> 0.043-0.057
+    min-speed: 0.15
+    # 需要连续满足多少游戏刻才标记
+    min-ticks: 3
+    # 受伤后多久内不检查（击退会把人推开）
+    damage-grace-ms: 1200
+    join-grace-ms: 5000
+    setbackvl: 5
+    decay: 0.1
+
 Knockback:
     # 当玩家合法时，我们应该将总优势乘以多少
     setback-decay-multiplier: 0.999
@@ -561,6 +573,30 @@ ItemUseDropCycle:
   setbackvl: 6
   decay: 0.15
 
+ItemUseAbortCycle:
+  # 使用后多久内被中断算作"异常终止"
+  abort-window-ms: 250
+  # 中断后多久内重新开始使用，算作一次循环
+  restart-window-ms: 900
+  # 触发标记所需的循环次数
+  min-cycles: 4
+  reset-ms: 10000
+  # 使用期间切手在原版没有正当理由，直接计入循环
+  swap-counts-immediately: true
+  setbackvl: 6
+  decay: 0.15
+
+FlyingToggleFlood:
+  # 连续裸 C03（无位移、无视角）达到多少次算作一组异常
+  # 1.8 客户端每 tick 至多一个，正常情况每 20 tick 才一个
+  max-bare-run: 3
+  # 需要多少组异常才标记；单个失步包对不足以判定
+  required-pairs: 3
+  # 两个裸包间隔小于此值视为同一 tick 窗口
+  pair-window-ms: 120
+  setbackvl: 6
+  decay: 0.15
+
 ItemUseInventoryClick:
   window-ms: 250
   min-cycles: 3
@@ -840,6 +876,128 @@ DamageFootUse:
   join-grace-ms: 5000
   setbackvl: 8
 
+BlockHitAttackCycle:
+  # 松开使用物品后多久内发生攻击才算同一次循环
+  release-before-ms: 120
+  # 攻击后多久内重新使用物品才算闭合循环
+  reuse-after-ms: 500
+  # 需要多少次完整“松开→攻击→重新使用”循环才标记
+  min-cycles: 4
+  # 循环计数窗口
+  reset-ms: 10000
+  flag-cooldown-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 6
+  decay: 0.15
+
+VelocityDigExempt:
+  # 完整位置包相对上一位置包的位移平方小于等于该值即视为“零位移”
+  zero-distance-sq: 0.0001
+  # 零位移位置包与紧随其后的无开始挖掘的结束挖掘包之间的最大间隔
+  sync-window-ms: 150
+  # 玩家与被结束挖掘方块之间的最大距离
+  max-block-distance: 3.5
+  flag-cooldown-ms: 500
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+UseItemRestart:
+  # 在该时间窗内重复收到 USE_ITEM 计为同一次使用的重启
+  repeat-window-ms: 1000
+  # 原版一次性为双手发送的两个使用包间隔接近 0，间隔小于该值的不计
+  min-gap-ms: 20
+  # 窗口内重启达到多少次后标记
+  min-restarts: 3
+  flag-cooldown-ms: 2000
+  join-grace-ms: 5000
+  setbackvl: 6
+  decay: 0.15
+
+CollisionSpeedBoost:
+  # 超过原版地面疾跑上限（0.2873 格/tick）的水平速度阈值
+  min-speed: 0.31
+  # 碰撞实体存在时连续超过该速度的移动包数
+  required-ticks: 8
+  # Grim 不确定度处理器报告的最少碰撞实体数
+  min-colliding-entities: 1
+  min-packet-gap-ms: 20
+  max-packet-gap-ms: 120
+  # 玩家属性速度高于该值（速度药水）时跳过检测
+  max-attribute-speed: 0.135
+  join-grace-ms: 5000
+  damage-grace-ms: 1500
+  flag-cooldown-ms: 2000
+  setbackvl: 8
+  decay: 0.15
+
+NoFallDescentSpoof:
+  # 计为下落的单个位置包最小下落速度（格/tick）
+  min-speed: 0.05
+  # 仍视为这种伪造的最大速度；真实终端速度 3.92 远高于此
+  max-speed: 0.75
+  # 连续下落增量与首个增量允许的最大偏差
+  dy-tolerance: 0.01
+  # 连续相同增量达到多少次后标记
+  min-ticks: 5
+  # 整段下落至少下降的格数
+  min-drop: 0.4
+  # 相邻位置包允许的最大时间间隔
+  max-move-age-ms: 250
+  flag-cooldown-ms: 3000
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+HeldSlotIntermediateChain:
+  # 同一条链内相邻 HELD_ITEM_CHANGE 包的最大间隔
+  window-ms: 20
+  # 每次仅差 1 格的连续切槽次数，达到即算一条链
+  min-changes: 3
+  # 需要多少条独立链才标记
+  min-chains: 2
+  # 链计数窗口
+  reset-ms: 5000
+  setbackvl: 6
+  decay: 0.15
+
+ElytraNoFall:
+  # 开启鞘翅时每移动包的最小下落速度（格）
+  min-fall-speed: 0.35
+  # 落地位置与开启位置的最大高度差，超过则不算“同高度落地”
+  max-net-y: 0.06
+  # 开启后最多允许下探的深度
+  max-drop: 0.10
+  # 从 START_FALL_FLYING 到下一个落地包的最长时间
+  max-window-ms: 1200
+  # 用于计算下落速度的相邻位置包最大间隔
+  max-move-age-ms: 250
+  min-hits: 2
+  hit-window-ms: 12000
+  flag-cooldown-ms: 3000
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
+FakeCritPacket:
+  # 计为伪造暴击的最小垂直偏移（格）
+  min-offset: 0.02
+  # 仍视为伪造暴击的最大偏移（真实下落会持续变化）
+  max-offset: 0.6
+  # 恢复位置与基准位置的容差
+  restore-tolerance: 0.02
+  horizontal-tolerance: 0.02
+  # 两次位置包必须落在同一个 tick 窗口内
+  max-window-ms: 35
+  # 基准位置包最多可以有多旧
+  max-baseline-age-ms: 250
+  min-hits: 2
+  reset-ms: 5000
+  flag-cooldown-ms: 1500
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.15
+
 GroundRiseCriticals:
   # 计为"暴击微跳"的最小上升量
   min-rise: 0.003
@@ -921,6 +1079,22 @@ AttackDirection:
 
 # 从眼睛到目标的九条视线全部被完整不透明方块挡住。
 # 原版客户端先对方块做射线检测再检测实体，这种攻击无法瞄准。
+
+FrozenAttack:
+  # 判定攻击前需要的位置包静默时长。1.8 客户端站立不动时每秒发一次裸 C03，
+  # 低于 1000 不安全。
+  min-silence-ms: 1400
+  # 静默期内需要累计多少次攻击才标记
+  min-attacks: 3
+  # 积压包会一次性涌入；间隔小于此值的攻击视为"解冻爆发"，不计数
+  min-attack-gap-ms: 150
+  # 要求静默开始后仍收到事务回执，证明网络活着、冻结是故意的
+  require-transaction-flow: true
+  # 触发时取消攻击包
+  cancel-attacks: true
+  join-grace-ms: 5000
+  setbackvl: 8
+  decay: 0.1
 
 AttackThroughWall:
   # 参与判定的最大攻击距离

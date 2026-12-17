@@ -1,6 +1,7 @@
 package ac.grim.grimac.checks.impl.misc;
 
 import ac.grim.grimac.checks.Check;
+import ac.grim.grimac.utils.AttackPacketUtil;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.manager.honeypot.HoneypotRegistry;
@@ -56,12 +57,9 @@ public class HoneypotBot extends Check implements PacketReceiveListener {
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
         if (!enabled) return;
-        if (event.getPacketType() != PacketType.Play.Client.INTERACT_ENTITY) return;
+        if (!AttackPacketUtil.isAttack(event)) return;
 
-        WrapperPlayClientInteractEntity packet = new WrapperPlayClientInteractEntity(event);
-        if (packet.getAction() != WrapperPlayClientInteractEntity.InteractAction.ATTACK) return;
-
-        int entityId = packet.getEntityId();
+        int entityId = AttackPacketUtil.getEntityId(event);
         if (!HoneypotRegistry.isDecoy(entityId)) return;
         if (!HoneypotRegistry.ownedBy(entityId, player)) return;
 

@@ -2,6 +2,7 @@ package ac.grim.grimac.checks.impl.badpackets;
 
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import ac.grim.grimac.api.config.ConfigManager;
+import ac.grim.grimac.utils.AttackPacketUtil;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
@@ -101,6 +102,7 @@ public class MovementSilenceWithActions extends Check implements PacketReceiveLi
     private boolean isAction(PacketTypeCommon type) {
         return type == PacketType.Play.Client.ANIMATION
                 || type == PacketType.Play.Client.INTERACT_ENTITY
+                || type == PacketType.Play.Client.ATTACK
                 || type == PacketType.Play.Client.PLAYER_DIGGING
                 || type == PacketType.Play.Client.ENTITY_ACTION
                 || type == PacketType.Play.Client.HELD_ITEM_CHANGE

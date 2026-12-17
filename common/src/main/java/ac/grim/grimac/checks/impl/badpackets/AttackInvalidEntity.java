@@ -1,6 +1,7 @@
 package ac.grim.grimac.checks.impl.badpackets;
 
 import ac.grim.grimac.checks.type.PacketSendListener;
+import ac.grim.grimac.utils.AttackPacketUtil;
 import ac.grim.grimac.api.config.ConfigManager;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -73,7 +74,7 @@ public class AttackInvalidEntity extends Check implements PacketReceiveListener,
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
-        if (event.getPacketType() != PacketType.Play.Client.INTERACT_ENTITY) {
+        if (!AttackPacketUtil.isAttack(event)) {
             return;
         }
 
@@ -87,13 +88,12 @@ public class AttackInvalidEntity extends Check implements PacketReceiveListener,
             return;
         }
 
-        WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-        int entityId = interact.getEntityId();
+        int entityId = AttackPacketUtil.getEntityId(event);
 
         // Tier 1: negative ids cannot exist. Vanilla allocates from a counter that
         // starts at zero, so nothing on the wire may carry a negative id.
         if (entityId < 0) {
-            if (now - lastFlagMs >= 1000L && flag("negative id=" + entityId + ", action=" + interact.getAction())) {
+            if (now - lastFlagMs >= 1000L && flag("negative id=" + entityId + ", action=" + AttackPacketUtil.actionName(event))) {
                 lastFlagMs = now;
             }
             return;
@@ -121,7 +121,7 @@ public class AttackInvalidEntity extends Check implements PacketReceiveListener,
 
         if (unknownHits >= minUnknownHits && now - lastFlagMs >= 1000L) {
             if (flag("unknown id=" + lastUnknownId + ", hits=" + unknownHits
-                    + "/" + windowMs + "ms, action=" + interact.getAction())) {
+                    + "/" + windowMs + "ms, action=" + AttackPacketUtil.actionName(event))) {
                 unknownHits = 0;
                 windowStart = now;
                 lastFlagMs = now;

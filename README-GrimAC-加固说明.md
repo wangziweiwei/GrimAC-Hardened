@@ -1731,3 +1731,362 @@ GRIM_SKIP_FABRIC=1 ./gradlew :bukkit:shadowJar
 - **BadPacketsB / J / Z**、**CrashI**、**SprintG**、**TimerLimit**、**VehicleE / F / Timer**
 
 其中 `PacketOrder` 系列与本地 68 项里的 `AttackFlood`、`PlaceItemMismatch`、`AttackInvalidEntity` 互补：上游管"顺序"，本地管"数量与内容"。
+
+---
+
+## 三十二、acault / BMW / 新Lizz 三条 LiquidBounce 分支逆向（第二十二轮）
+
+三个蓝奏云包解包后发现全部是 LiquidBounce 分支，其中 acault（26.3）与 BMW（1.21.4）带有一整套按名字直指 Grim 的绕过模块。详细逆向见 `GrimAC-客户端逆向-acault-BMW-Lizz.md`。
+
+### 32.1 样本
+
+| 包 | 平台 | 核心 | 自定义类 |
+| --- | --- | --- | --- |
+| `acault b11.1.zip` | Fabric 26.3 | `liquidbounce-0.42.1.jar` | 268 |
+| `BMWClient.rar` | Fabric 1.21.4 | `BMWClient-2026.08.15.jar` | 139 |
+| `新Lizz.zip` | Forge 1.8.9 | `lizz-b3.2.jar` | 标准 LB 模块表 |
+
+三者均未混淆。`acault` 里的 `acault/viapacketfix/ModuleViaPacketFix.class` 即此前收到的 `gp.pro.ModuleViaPacketFix` 源码的原型。
+
+### 32.2 命中的空白
+
+acault 的 `GrimNoSlow` 有三条实现：`Drop`（`stopUsingItem()` 发 C0F，非 `DROP_ITEM`）、`Half`（每 3 tick 重入）、`NoC0F`（取消 C0F → 切手 → 全速）。前者躲开 `ItemUseDropCycle`（只认 `DROP_ITEM`），后者躲开 `UseItemHandSwap`（只认同 sequence 换手）。
+
+acault 的 `GrimSpeed` 发真实 C08 骗 `isSlowedByUsingItem()`，再全速跑；配合 `NoC03` 冻结位置后，`NoSlow` 的预测链拿不到位移，offset 不成立。
+
+### 32.3 新增两条检测
+
+| 检测 | 位置 | 判据 |
+| --- | --- | --- |
+| `ItemUseAbortCycle` | `badpackets` | 使用后 250ms 内被 C0F/切手中断，900ms 内重启，10s 内累计 4 次 |
+| `SprintWhileUsing` | `movement` | 服务端认为在使用物品 + 疾跑 + 水平速度 > 0.15，连续 3 tick |
+
+`SprintWhileUsing` 不依赖预测，因此位置包被 `NoC03` 抽走时仍然生效。
+
+### 32.4 明确不做
+
+- `GrimVelocity: JumpReset`：1.8 击退 +0.4Y 与跳跃 0.42Y 同形，不可区分
+- `GrimVelocity: AttackSlow`：攻击前松 W 吃击退是合法技巧
+- `NoC03` 本体：静止转身本就发 look-only 包，只覆盖放行瞬间的 burst（已有 `FlyingPacketBurst`）
+- `ModuleSmoothSetback`：纯渲染平滑
+
+### 32.5 验证
+
+| 项目 | 结果 |
+| --- | --- |
+| `:common:compileJava` | BUILD SUCCESSFUL |
+| `:bukkit:build -x test` | BUILD SUCCESSFUL |
+| 仿真 `sim_acault_bypass.py` | 12/12 通过 |
+| 产物 | `grimac-bukkit-2.3.74-31e3768.jar`，13,396,536 字节 |
+| SHA-256 | `6f1387477bd330ed1c58b55560027f44a98c7edc245fed66de7490a7c0411d98` |
+| 检测总数 | 196 |
+| `@CheckData` 重名 / `HARDENED_CHECKS` 失配 | 0 / 0 |
+
+---
+
+## 三十三、五个 GrimAC 改版分支的评估与两条移植（第二十三轮）
+
+按 star 排序列出 `GrimAnticheat/Grim` 的 100 个 fork，取其中仍有实质提交的 5 个逐份比对，另用一份绕过合集做交叉验证。完整表格见 `GrimAC-魔改分支评估.md`。
+
+### 33.1 结论：只有两条能用
+
+| 仓库 | 分支 | ★ | 独有检测 | 实际可用 |
+| --- | --- | ---: | ---: | --- |
+| `Axionize/LightningGrim` | `lightning` | 135 | 10 | 0（三个"新检测"是空类体，`setback=20/30`） |
+| `kaelusai/GroundedGrim` | `2.0` | 19 | 29 | 1（`FreezeDetector`） |
+| `TheJvex/Grom` | `1.0.1` | 6 | 24 | 0（`KAZero.runCheck` 整段被注释） |
+| `MrTeamproYT/StormGrim` | `2.0` | 2 | 124 | 0（全部依赖 1.9+ 包） |
+| `Upwqrd/LegacyGrim` | `1.21.11` | 4 | 0 | 上游快照 |
+
+### 33.2 `FrozenAttack`
+
+静默 ≥1400ms 期间仍有 ≥3 次间隔合理的攻击，且事务回执在静默后仍有更新 → flag **并取消攻击包**。
+
+对应 LiquidBounce `Velocity: Grim2371`：取消速度包 → 冻结出站队列 → 朝下交互买延迟 → 解冻。冻结期间攻击照发，服务端按几何拒绝，就是"打了人没伤害"。
+
+与 `BadPacketsR`（2000ms、纯 flag）、`MovementSilenceWithActions`（任意动作、纯 flag）互补：这条是攻击专用、能即时阻断。
+
+### 33.3 `FlyingToggleFlood`
+
+裸 `C03` 连续出现、间隔 ≤120ms，`onGround` 翻转一组、连续三个一组，累计三组 → flag + 拉回。
+
+对应 Rise `SpeedBhop` 的双 C03。`FlyingPacketBurst` 只数带位置的包，`BadPacketsE` 要 20 个 flying，都漏了它。
+
+### 33.4 拒绝清单（摘要）
+
+`InventoryA`–`G`（1.8 开背包不发包，`GuiAction` 已覆盖）、`BehaviorA`（pitch 恰为 0 就 flag，误报机器）、`AimGCD`（依赖分支私有 `AimProcessor`，与现有三条旋转检测重叠）、`AutoclickerA`–`G`（40 样本统计型）、`AirStuck`（与 `BadPacketsR` 同义）、`BlockFlyGhost`（`GhostBlockMitigation` 已覆盖）、`EntityPierce`/`WallHit`/`BadPacketsW`（空壳）、StormGrim 全部（副手/水晶/`fallDistance`/`START_FALL_FLYING`/疾跑开关包均为 1.9+）。
+
+### 33.5 绕过合集交叉验证
+
+14 份绕过源码：11 份已有检测命中（其中 3 份靠这一轮新增的两条），1 份依赖 1.9+ 潜影盒，2 份是别的反作弊的。
+
+### 33.6 验证
+
+| 项目 | 结果 |
+| --- | --- |
+| `:common:compileJava` / `:bukkit:build` | 均 BUILD SUCCESSFUL |
+| 仿真 `sim_fork_borrow.py` | 15 / 15 |
+| 检测总数 | 196 → 198 |
+| `@CheckData` 重名 / `HARDENED_CHECKS` 失配 | 0 / 0 |
+| 产物 | 13,402,695 字节 |
+| SHA-256 | `4393c46d1a6bd04d3ba7060ba9f301dae60e0889206a396e676b7efe10f515f9` |
+
+---
+
+## 三十四、PojavBounceNew 0.43.0 第六轮源码（第二十四轮）
+
+与上两次上传的源码做整树 diff：新增 `ModuleBlockHit`、`ModuleSilentAura`、`ModuleAimAssist`、`ModuleSpeedTelly`，改动 `ModuleTelly` / `ModuleSaveArmor` / `NewRender`，其余 `gp/pro` 模块未变。详细见 `GrimAC-PojavBounce第六轮分析.md`。
+
+### 34.1 26.x 攻击包盲区（本轮最重要修复）
+
+MC 26.x 把攻击拆成独立 `ServerboundAttackPacket` → PacketEvents `Play.Client.ATTACK`，不再走 `INTERACT_ENTITY(action=ATTACK)`。上游 `PacketPlayerAttack` 已兼容，但加固版自研检测只判旧包，共 15 条对 26.3 客户端失效：`FrozenAttack`、`AttackDirection`、`AttackThroughWall`、`AttackFlood`、`AttackInvalidEntity`、`KeepSprintB`、`CriticalsAttackSync`、`VelocityAttackAbuse`、`SprintToggleSpam`、`AimSnapTracking`、`TeleportAuraPath`、`HoneypotBot`、`GuiAction`、`MovementSilenceWithActions`、`FlyingToggleFlood`。
+
+新增 `utils/AttackPacketUtil`（`isAttack` / `getEntityId` / `actionName`），15 个检测全部统一改为调用它。
+
+### 34.2 新增两条检测
+
+| 检测 | 位置 | 判据 |
+| --- | --- | --- |
+| `BlockHitAttackCycle` | `badpackets` | 松开使用物品 ≤120ms 内攻击 → ≤500ms 内重新使用，10s 内 4 次循环；1.9 以下跳过（1.8 剑格挡合法） |
+| `FakeCritPacket` | `groundspoof` | 同 tick（≤35ms）内 P0→P1（偏移 0.02~0.6）→P2（还原 ±0.02）且 ATTACK 在 P1-P2 之间，5s 内 2 次 |
+
+对应第六轮的 `ModuleBlockHit` / `KillAuraAutoBlock(BLOCKHIT)` 与 `ModuleArmorBreak(MultiHit)` / LB `Criticals` 包模式。
+
+### 34.3 明确不做
+
+`AimAssist`（legit 风格，与人类不可区分）、`SilentAura`（已由旋转检测与修复后的 `AttackFlood` 覆盖）、`SpeedTelly`（`FastPlace`/`BridgeCadence`/`TellyRotationPhase` 已覆盖）、`LegitTelly` 第六轮改动（走原版 `startUseItem` 与按键）、`GpReduceGate`、`NoGui`、`SaveArmor`。
+
+### 34.4 验证
+
+| 项目 | 结果 |
+| --- | --- |
+| `:common:compileJava` / `:bukkit:build` | 均 BUILD SUCCESSFUL |
+| 仿真 `sim_pb6.py` | 22 / 22 |
+| 检测总数 | 198 → 200 |
+| `HARDENED_CHECKS` 失配 / 重复 | 0 / 0（共 74 项） |
+| 产物 | 13,408,332 字节 |
+| SHA-256 | `1c82ef5061e8bf7ca74aac27db1ffec231b803c82984ac43baf8513a7f005d82` |
+
+---
+
+## 三十五、OpenNilore 开源客户端分析（第二十五轮）
+
+仓库：`github.com/Pickbowen/OpenNilore`，Minecraft **NeoForge 1.21.11** 客户端（`tech.nilore`，Java 22）。分发方式是 `OpenNiloreLoader.exe` 把 `OpenNilore.dll` 手动映射进 `javaw.exe`，DLL 再通过 JVMTI `RetransformClasses` 注入 jar 并替换 31 个原 Mixin 为自研 ASM patch（`tech.nilore.asm.patch.impl`），混淆只改类名不改方法名。客户端共 98 个模块源码文件，战斗/移动/杂项核心与反作弊相关的是 Aura、Velocity、Criticals、NoFall、Disabler、Blink、Stuck、Scaffold、FastPlace、AutoClicker、AntiBots。
+
+### 35.1 专门针对 Grim 的 Disabler
+
+`tech.nilore.modules.impl.misc.Disabler` 的选项名直接写 Grim，说明作者按 Grim 的检测实现逐条做了自删式规避（客户端主动不发会触发检查的包，而不是伪造数据）：
+
+| 选项 | 行为 | Grim 侧现状 |
+| --- | --- | --- |
+| Grim BadPacketsA | 取消连续重复的 SetCarriedItem 包 | 上游 BadPacketsA 有效，客户端只能自删 |
+| Grim BadPacketsB / W | 取消攻击自己 / 攻击客户端不存在的实体的 Interact 包 | 本地 `AttackInvalidEntity` 有效 |
+| Grim BadPacketsD / F / P / Y | 取消越界 pitch / 重复 sprint 状态 / 非法点击按钮 / 越界槽位 | 上游对应检查有效 |
+| Grim Inventory Sprint | 打开容器点击/关闭前发 STOP_SPRINTING，之后补发 START_SPRINTING | 上游物品栏移动检查有效 |
+| Grim Duplicate Look | yaw 重复时加 `nextFloat(1e-4, 1e-3)` | 本地 `AimSubMouseStep` 覆盖（注释即点名 OpenNilore/Nucleus） |
+| ACA Aim Step | 一轴静止另一轴 >1° 时，给静止轴加 `1e-4` | 同上，`AimSubMouseStep` 连续 4 次 <0.004 即 flag |
+| ACA Equal Rotation | 两轴完全不变时加 `0.001 / 0.0001` | 同上 |
+| ACA Perfect Rotation | 步长为 0.1/0.25 整倍数时加 `1e-4 ~ ulp` | 同上；`RotationGridNoise` 另抓 90° 网格噪声 |
+| Grim Post | 出站包延迟到 tick 末尾统一 flush | 包序检测只看到正常顺序，无绕过收益 |
+| Interact 窗口 | `startUseItem` 期间把玩家 yaw/pitch 临时改成 tick 目标角，并冻结运动包的旋转改写，保证 UseItem 包与移动包**完全相等** | 正是被上游 `BadPacketsJ` 逼出来的对齐（`ItemUseDispatcher` 注释明确写 `BadPacketsJ` 用 float 精确比较） |
+
+Aura 的 `jitter()` 在原角度上叠加 yaw ±0.002、pitch ±0.001 的随机噪声，注释写明是破坏 "step-like aim / 未动轴" 家族检测——`AimSubMouseStep` 的 0.004 上限与 4 次连续要求正好覆盖这类噪声（真实鼠标最小步长 0.0096°）。
+
+### 35.2 两条新的加固
+
+**1）新检测 `ElytraNoFall`（`groundspoof`，stableKey `grim.hardened.elytra_no_fall`）**
+
+OpenNilore 的 `NoFall` 只在 `fallDistance >= 3` 后触发，走的是鞘翅路线：
+
+1. 本地落地那一刻发送 `START_FALL_FLYING`（`ENTITY_ACTION`）；
+2. `setPos(y + 0.001)` 并取消之后 3 tick 内所有 `onGround=true` 的移动包；
+3. 按下跳跃 1 tick 让 `ElytraB`（无跳跃输入起滑翔）保持沉默；此时服务器侧未曾在落地包上声称 onGround，所以 `ElytraF` 也不触发；随后预测引擎看到"贴地滑翔"能正常落地，不会产生 offset。
+
+判据：开启鞘翅前连续位置包的下落速度 `dy <= -0.35`/包（快速下落中），开启后**首个位置包**记为基准高度，若在 `1200ms` 内出现 `onGround=true` 且落地高度与基准高度差 `<= 0.06`、期间从未下探超过 `0.10`，记 1 次；`12s` 内 2 次即 flag。真实滑翔要么滑走在窗口外落地，要么持续下沉超过阈值，不会被判。配置项：`min-fall-speed / max-net-y / max-drop / max-window-ms / max-move-age-ms / min-hits / hit-window-ms / flag-cooldown-ms / join-grace-ms / setbackvl / decay`（en/zh 双份）。
+
+**2）蜜罐 Tab 项显示名加固（`HoneypotManager`）**
+
+OpenNilore `AntiBots` 的机器人判定：
+
+```java
+entry.displayName() != null && entry.displayName().getSiblings().isEmpty()
+        && entry.gameMode() == GameType.SURVIVAL
+```
+
+命中后把该 UUID 记入 `uuids`，等 `ADD_ENTITY(PLAYER)` 用同一 UUID 生成实体时把实体 id 加进 `ids`——`Aura.isValidTarget()` 与 `Blink.isPlayerNear()` 都会跳过 `isBot` 实体。通过后还能看到聊天栏 "Bot Detected!"，等于把蜜罐废掉。
+
+原蜜罐的 Tab 项是 `Component.text(name)`，兄弟列表为空，正好命中；现改为：
+
+```java
+private static Component decoyDisplayName(UserProfile profile) {
+    return Component.text("").append(Component.text(profile.getName()));
+}
+```
+
+渲染文本仍是玩家名，但 `getSiblings().size() == 1`，不再被这条启发式命中；`ADD_PLAYER` 与 `REMOVE_PLAYER` 两处统一使用。之前已有的"立即发出 SWING 主手动画"继续对抗 `AntiBots` 的 BedWars 加入时间启发式。
+
+### 35.3 其余模块为何不再新增检测
+
+| 模块 | 机制 | 现有覆盖 |
+| --- | --- | --- |
+| Velocity（Delay） | 收到 `SetEntityMotion` 后用 `ServerPacketManager` 扣住全部入站包，期间每 tick 攻击并把自身水平速度乘 0.6，再逐包放行 | `KnockbackHandler` + `VelocityAttackAbuse`；`ClientboundPingPacket`（事务）也照样被扣，`Transaction*` / `PingClockMismatch` 系列可见 |
+| Criticals（Switch / Stuck / Packet） | Switch 是切槽用更好的剑；Stuck 冻结 deltaMovement 与 fallDistance 维持暴击；Packet 是下落时停 sprint | `HeldSlot*Cycle`、预测 offset（空中静止）、`FakeCritPacket` / `GroundRiseCriticals`；Packet 模式等于手动松 sprint，不算绕过 |
+| Blink | 取消全部出站包入队，受击/危险时每 tick 释放 10 个 | `PacketBufferFlush`（静默后突发）+ `MovementSilenceWithActions` |
+| Stuck | 冻结运动并每 60 tick 发 `START_FALL_FLYING` | 预测悬停 + `FlyYSig`；无新的独立签名 |
+| FastPlace / AutoClicker | `rightClickDelay=0`，CPS 最高 25，DBC/Human 抖动 | 上游 `FastPlace`、`AttackIntervalLock`、`AttackFlood` |
+| 1.21.11 专用服务端事务探测 | `ServerUtils.grimTransactionCount` 统计 `ClientboundPingPacket` | 只用来显示/判断是否 Grim 服，不改变行为 |
+
+### 35.4 验证
+
+| 项目 | 结果 |
+| --- | --- |
+| `sim_onnilore.py` | **26/26 通过**（两次下落 flag、冷却、真实下沉滑翔不判、滑走窗口过期、onGround 开启忽略、慢速下落、陈旧包、传送重置、旁观/创造/载具/死亡、进服宽限、1.8.9 忽略、窗口重置、高落点不判、下探超限不判、AntiBots 启发式命中/修复对照） |
+| `:common:test` | BUILD SUCCESSFUL |
+| `:bukkit:shadowJar` | BUILD SUCCESSFUL |
+| 产物 | `grimac-bukkit-2.3.74-31e3768.jar`，13,412,903 字节，SHA-256 `9a0998fe48fcd8196bb4479911c5e93397f09e1d763ad0e007d9c6d8dd0f7220`，md5 `34efaf8c6fae61d0603aa45d1661a541` |
+| 检测类总数 | 201（上游 127 + 自定义 74），`@CheckData` 重名 0，`stableKey` 重名 0 |
+| `HARDENED_CHECKS` | 75 项，无重复、无失配 |
+| YAML / jar | en/zh config 与 punishments 解析通过，`unzip -t` 通过，`ElytraNoFall.class` 与配置段在包内 |
+
+> 沙箱没有真实 Minecraft 服务端/客户端，本轮仍是编译、字节码、配置与纯逻辑仿真验证，未在实服运行。
+
+---
+
+## 三十六、蓝奏云文件夹五样本分析（第二十六轮）
+
+来源：`https://wwbcp.lanzoul.com/b01i63jsif`，提取码 `5phd`。该链接是蓝奏云**文件夹**（`/b...`）分享页，不是单文件页：需要先 `POST /filemoreajax.php?file=<fid>`（带页面里的 `uid/puid/t/k/pwd/ls`）拿到文件列表，再对每个子文件打开内嵌 `iframe`（`/fn?...`），读取 `ajaxfiles.php?file=<fid>` 的 `websignkey/ajaxdata` 与 `wp_sign`，最后 `POST /ajaxfiles.php` 换直链。五个文件全部保存在 `/root/clients/r5/`：
+
+| 文件 | 大小 | 性质 |
+| --- | --- | --- |
+| `AohackClient-Pro1.2BetaPro.jar` | 1.0 MB | Fabric 客户端 `nightclient.prov16`，功能极简 |
+| `EdIAS-Fabric1.21.10-ByHakuri1337.jar` | 307 KB | In-Game Account Switcher 改版，账号管理，非作弊 |
+| `optimizesouthnextgen.jar` | 2.9 MB | `com.optimizesouthnextgen`，TimerBypass + 杂项 |
+| `src.zip` | 28.6 MB | `today.lyasim`（Lysim）客户端全量源码，272 个 Java 文件 |
+| `remix-1.21.11-master.zip` | 10.8 MB | `cn.remix` Remix 1.21.11 客户端源码，177 个 Java 文件 |
+
+### 36.1 AohackClient / optimizesouthnextgen / EdIAS
+
+**AohackClient**（CFR 反编译到 `dec/aohack/`）：只有 Fly、Killaura、TPaura、AutoBridge、AutoRotate 五个功能，没有任何反作弊判断。`Killaura` 4.5 格、180ms 间隔、直接 `setYaw/setPitch` 指向眼睛；`TPaura` 6 格内直接向目标坐标发 `PositionAndOnGround(onGround=true)`、`setPosition` 后攻击；`Fly` 直接改 `abilities.flying/allowFlying` 并每 tick 发 `OnGroundOnly(true)`。这些都在现有 `TeleportAuraPath`、`Reach`、`AttackThroughWall`、`FlyYSig`、`FlyStationaryPacket` 的判据内，没有新的绕过面。
+
+**OptimizeSouthNextGen**（`dec/opt/`）：主体是 `CrkMod/CRKCore`（JNI 内存/授权，和反作弊无关）与 `TimerModule`。它的 `TimerBypass` 线程每轮发一个 `class_5911`（`OnGroundOnly`）当作所谓 "transaction"，随后在 50ms 内连发 `packetsPerTransaction=20` 个同坐标移动包，再按 `timerSpeed=5.0` 调客户端计时。服务端看到的是同坐标位置包洪流：已由 `Timer` / `TimerLimit` 与已有的 `ZeroDistancePositionSync` 覆盖，本轮在仿真里补了回归用例。
+
+**EdIAS** 是 `ru.vidtu.ias`（In-Game Account Switcher）Fabric 移植，只有微软登录/账号切换，无战斗或移动模块，无检测需求。
+
+**Remix 1.21.11**（`cn.remix`）：Disabler 是 Sentinel/CubeCraft 专用（收到 `PlayerPositionLookS2CPacket` 后扣住 KeepAlive/Pong、取消 `START_SPRINTING`），和 Grim 无关；`Criticals` 的 NCP 模式（`+2.7e-7`）由 `MicroYOffset` 覆盖，Packet/Strict 的 0.0625 往返由 `FakeCritPacket` 与预测 offset 覆盖；`Regen` 在血量低时每 tick 连发 5 个同坐标 `Full` 包，已被 `ZeroDistancePositionSync` 命中（仿真验证 2 flag/10 包）；`GhostHand` 穿墙交互、`ChestStealer/InventoryManager` 的 `ClickSlot` 连点分别由 `InvalidInteractCursor`/`AttackThroughWall` 与 `InventoryPacketDesync` 覆盖；`FastWeb` 的 GrimAC 0.6 横移由 `CobwebSpeed` 覆盖。没有新增检测。
+
+### 36.2 Lyasim（`today.lyasim`）针对 Grim 的模式
+
+Lysim 是目前这批里最完整的一个，多个模块的枚举值直接写 Grim：
+
+- `Disabler`：`Grim BadPacketsA`（取消重复 `UpdateSelectedSlot`）、`Grim Duplicate RotPlace`（同一旋转增量连续出现时加 `0.001~0.010` 随机抖动）、`ACA Fast Switch`（跨多格切槽时逐格补发中间 `C09`）、`ACA Aim Step`（静止轴加 `gaussian*0.001`）、`ACA Perfect Rotation`（步长是 `5.625°` 倍数时加 `gaussian*0.005`）、`Grim Post`（tick 末统一 flush）、`Themis Blink`（200ms 发一次 `CommonPong`）、加 CubeCraft/Miniblox 分支。
+- `NoFall` 的 `GrimAC1.9+` 模式：下落且下方有实体方块时把 `fallDistance` 清零、标记 `grimACTriggered`，之后每个 `MotionEvent` 把 Y 速度清零并把发包 Y 改成 `event.getY() - 0.098`，持续按住跳跃键，直到收到 `PlayerPositionLookS2CPacket` 才解除。净效果是服务端看到 `onGround=false`、每 tick 固定下降 `0.0784 + 0.098 = 0.1764` 格，完全没有重力加速度。
+- `Velocity` 的 `GrimAC` / `Legacy GrimAC` 模式：收到自身 `EntityVelocityUpdateS2CPacket` 且 `velocityY>0` 时，`GrimAC` 在未落地时挂起**双向**队列（入站只放行白名单包，出站移动包全部扣住），落地/超时/疾跑恢复后整队 flush，接着连续 5 tick 每 tick 攻击一次、每次把自身水平速度乘 0.6 并停疾跑；`Legacy GrimAC` 用 12 tick 的 `grimServerPackets` 延迟 + 旋转 JumpReset + 攻击降速。
+- `NoSlow` 的 `GrimAC1.9+`：进入 `ARMED` 后等 `CommonPingS2CPacket`（C0F）再发 `SWAP_ITEM_WITH_OFFHAND`，在 2 tick blink 内排队入站 `CommonPing`、自身 velocity、45 槽更新，切到 `EATING` 后保持使用状态；`RELEASE_USE_ITEM` 会被取消/延期，收包 `CommonPing` 与 velocity 被扣下。
+- `InvManager` 的 `Spoof Mode: GrimAC`：开着物品栏时在移动包前单独补发 `CloseHandledScreen` 而不真正关界面，让客户端继续整理；`Scaffold` 的 `RotationMode: GrimAC` 在移动中维持 ±100° 侧向 yaw 的放置旋转；`Backtrack` 扣住入站实体/方块包 100~150ms；`AntiVoid` 带珍珠/脚手架状态机。
+
+逐项对照现有 201 个检测后，`GrimAC Duplicate RotPlace`/`ACA Aim Step`/`Perfect Rotation` 有 `AimSubMouseStep`、`RotationGridNoise`、`RotationJitterPattern` 覆盖；`Grim Post`/Blink/队列 flush 有 `PacketBufferFlush`、`MovementSilenceWithActions`、`TransactionBacklogBurst`；NoSlow 的入站 C0F 饥饿由 `TransactionStarve`（800ms + 12 个移动包）覆盖，换手/中止由 `ItemUseAbortCycle`、`UseItemHandSwap` 覆盖；Velocity 新模式的攻击降速由 `VelocityAttackAbuse` 覆盖。剩下两处是现有检查的盲区，本轮补上。
+
+### 36.3 新检测一：`HeldSlotIntermediateChain`（`badpackets`）
+
+针对 `Disabler` 的 `ACA Fast Switch`。`sendIntermediateSlots(from, to)` 在 `|from - to| > 1`（且非 0↔8 回绕）时逐个发送 `from±1 ... to`，例如 0→5 会在同一 tick 连发 `C09(1), C09(2), C09(3), C09(4), C09(5)`。原版只有一次 `C09(5)`。
+
+已有两条切槽检测都不覆盖这种"单调走到另一格"的形状：`HeldSlotBurstCycle` 要求最终回到起始槽、`HeldSlotRoundTripCycle` 要求 A→B→A。新检测跟踪相邻两次 `HELD_ITEM_CHANGE`：间隔 `<= 20ms` 且槽位差恰为 `±1` 时视为同一条链，链长达到 3 即记一条链，5 秒内累计 2 条链 flag。普通滚轮/数字键切换相邻槽至少隔一个客户端 tick（50ms），且不会连发 3 个包；非相邻跳变、间隔过大的链和跨重置窗口的链均不计数。
+
+配置：`window-ms 20`、`min-changes 3`、`min-chains 2`、`reset-ms 5000`、`setbackvl 6`、`decay 0.15`（en/zh 双份）。
+
+### 36.4 新检测二：`NoFallDescentSpoof`（`groundspoof`）
+
+针对 `NoFall` 的 `GrimAC1.9+` 模式。客户端每 tick 清零 Y 速度并额外减 0.098，服务端收到的是连续等差的 `dy = -0.1764`、`onGround = false`。原版物理下落速度从 0.0784 开始每 tick 增加约 0.078，直到逼近终端速度 3.92，不可能连续 5 个位置包增量完全一致。
+
+检测只看带位置变化的飞行包：前后两个包都声明 `onGround=false` 时计算 `dy`，要求 `-0.75 <= dy <= -0.05` 且与本次连续段首个 `dy` 的差 `<= 0.01`，连续 5 次且整段下降 `>= 0.4` 格即 `flagWithSetback`，3 秒冷却。以下情况重置或豁免：传送、1.17 重复包、载具、鞘翅/滑翔、创造飞行、攀爬、水/岩浆、三叉戟激流、缓降/漂浮药水、未加载区块、进服 5 秒宽限、水平碰撞（蜂蜜块下滑）、包间隔 `>250ms`。终端速度（3.92）高于 `max-speed 0.75` 不命中，蜘蛛网的下落速度低于 `min-speed` 不命中。
+
+配置：`min-speed 0.05`、`max-speed 0.75`、`dy-tolerance 0.01`、`min-ticks 5`、`min-drop 0.4`、`max-move-age-ms 250`、`flag-cooldown-ms 3000`、`join-grace-ms 5000`、`setbackvl 8`、`decay 0.15`（en/zh 双份）。
+
+两项检测均加入 `CheckManager`、`PunishmentManager.HARDENED_CHECKS` 以及 en/zh `punishments.yml` 的 `Hardened` 组。
+
+### 36.5 验证
+
+| 项目 | 结果 |
+| --- | --- |
+| `sim_r5.py` | **40/40 通过**（Fast Switch 链×2/单链/原版直切/滚轮相邻/非相邻跳变/断链/跨重置；NoFall 0.1764 与 0.098 常量下降、原版加速下落、终端速度、缓降豁免、落地重置、水/岩浆/滑翔/攀爬/载具/激流/漂浮/飞行豁免、水平碰撞、传送、1.17 重复、进服宽限、蜘蛛网、抖动、包间隔、冷却、仅地面包重置；另含 `ZeroDistancePositionSync` 对 Remix Regen 与 OptimizeSouth TimerBurst 的回归） |
+| `:common:test` | BUILD SUCCESSFUL |
+| `:bukkit:shadowJar` | BUILD SUCCESSFUL |
+| 产物 | `grimac-bukkit-2.3.74-31e3768.jar`，13,419,228 字节，SHA-256 `c1fcf465e997ce86e9ef769b968ccfe67e3c7f7ba3145824a1551e92e90a7b2d`，md5 `b454d0837cfe9cfbe662c090ae5e072b` |
+| 检测类总数 | 203（上游 127 + 自定义 76），`@CheckData` 重名 0，`stableKey` 重名 0 |
+| `HARDENED_CHECKS` | 77 项，无重复、无失配 |
+| YAML / jar | en/zh config 与 punishments 解析通过，`unzip -t` 通过，两个新类与配置段在包内 |
+
+> 沙箱没有真实 Minecraft 服务端/客户端，本轮仍是编译、字节码、配置与纯逻辑仿真验证，未在实服运行。
+
+---
+
+## 三十七、PojavBounceNew Nextgen 源码分析（第二十七轮）
+
+来源：`https://wwbcp.lanzoul.com/iGcjE4jwhe5c`，密码 `gyr9`，包名 `Pojavbouncenew-Nextgen-586ed54410e6694dda2dfbcba37ef825de4cb3eb.zip`。与上一轮第六轮源码逐文件比较：Java 文件 384 个（新增音频/DSP、渲染/ClickGUI、Android 光标等），Kotlin 文件 1504 个（502 个改动、65 个新增/删除），核心变化是把 `gp.pro` 注入包移除、新增 Hachimi 全套模块和若干 Grim 专用模块。产物保存在 `/root/clients/r6/`。
+
+### 37.1 新增的 Grim 专用模块
+
+| 模块 | 机制 | 处理 |
+| --- | --- | --- |
+| `VelocityGrim2371` | 取消击退包，冻结入站包，向脚下上方方块发 `UseItemOn` + pitch 90，等待 ping 与方块更新，最多 20 tick | 已有 `DamageFootUse` 覆盖（同一签名，第三十轮已加） |
+| `VelocityGrim2344` | 取消击退后连发 1 或 4 个同坐标 `PosRot`，再对脚下位置发 `STOP_DESTROY_BLOCK`（从未 `START`），利用 Grim issue #1133 的 duplicate exempt | **本轮新增 `VelocityDigExempt`** |
+| `HachimiVelocity GrimPacket` | 同上，`STOP_DESTROY_BLOCK` 目标改为玩家包围箱膨胀范围内任意实心方块（可相邻） | 同上，`VelocityDigExempt` 同时覆盖 |
+| `HachimiVelocity Grim`（静态地面） | 静止/头卡/贴墙时直接取消击退，`LagPause` 传送冷却、`PearlPass` 配合相位 | 由 `KnockbackHandler` 预测击退校验覆盖；产生 resync 包时另命中 `VelocityDigExempt` |
+| `NoSlowSharedGrim2371` | 持续使用物品期间每 2 tick 重发 `USE_ITEM`（新 sequence），不发送 `RELEASE_USE_ITEM`，利用 issue #2216 重置减速状态 | **本轮新增 `UseItemRestart`** |
+| `NoSlowSharedGrim2360` | 主手使用期间每 tick 发 OFF_HAND `USE_ITEM`（sequence 0） | 同上，`UseItemRestart` 按跨手重启计数 |
+| `NoSlowSharedGrim2364MC18` | 1.8 用 `C09` 三连（`slot%8+1, slot%7+2, slot`）重置使用状态 | 已有 `HeldSlotBurstCycle` 覆盖（链式计数最终回到首槽） |
+| `SpeedGrimCollide` | 每 tick 按半径 0.5 内可碰撞实体数量给自己叠 `0.08` 前向 `push`，吃 Grim 每实体 0.08 的水平不确定度 | **本轮新增 `CollisionSpeedBoost`** |
+| `DisablerGrimSpectate` | 床战观战后 `abilities.flying` 为真时扣住 `ClientboundPlayerPositionPacket` 与所有 `ClientboundPingPacket`，同时发 `ServerboundPongPacket(0)` | 已有 `TransactionBypass`（虚假 pong 5 次即标记）、`TransactionStarve`、`BadPacketsN` 覆盖 |
+| `NoFallGrim2371` | 下落 >2.5 格时取消落地位置包，改发 `StatusOnly(onGround=true)`，并按住跳跃直到落地 | 已有 `NoFall`（无位置 onGround 且不贴地即 flag）与 `GroundSpoof` 覆盖 |
+| `FlyGrim2373Jan15` | 滞空 3 tick 或收到 `SetEntityMotion` 后每 tick 发 `START_FALL_FLYING`，并用 Blink 扣住 ping | 已有 `FlyElytraAbuse`（每 2 tick 重复展开）、`ElytraA` 与 `TransactionBacklogBurst` 覆盖 |
+| `FlyGrim2859V` | 每 tick 把客户端位置临时偏移 `(+1152, +1152)` 进入未加载区块，发包后还原，timer 0.446 | 已有 `FlyUnloadedChunk`（256 格以上跳变）覆盖 |
+| `NoWebGrimBreak` | 碰到蜘蛛网即发 `START → ABORT → FINISH` 同 tick 三连并本地删方块 | 已有 `NoWebSequenceAbuse` 覆盖 |
+| `ModuleTimeShift`（Regen/Zoot 合并） | 1.8 服务器上按血量差把客户端计时提高到最高 200 倍，每 tick 连发多个 `FULL` 移动包 | 已有 `Timer`/`TimerLimit`、`FlyingPacketBurst`（单 tick >3 包）、`ZeroDistancePositionSync` 覆盖 |
+| `ModuleTimerRange` | 靠近敌人时把计时器调到 2.0 再以 0.9/0.95/0.99 回补，收到传送包暂停 | 已有 `Timer` 在首个 2x 突发即累计透支并标记（`limitFallBehind` 不允许跨漂移存额度） |
+| `ModuleHachimiPhase` Pearl | 静默 `PosRot` + 新 sequence `USE_ITEM` 投珍珠卡墙 | 由 `PhaseTeleportPair`、`BadPacketsN`、`NoFall` 组合覆盖；未发现新的独立签名 |
+| `ModuleAutoClicker` / `ModuleArmorBreak` / `ClickTp` | 普通连点、背包 `SWAP` 换武器破甲、Vulcan 专用点击传送 | 分别由 `AttackIntervalLock`/`AttackFlood`、现有物品栏检查、`TeleportAuraPath` 覆盖；`ClickTp` 明示仅 Vulcan |
+
+### 37.2 新检测一：`VelocityDigExempt`（`badpackets`）
+
+抓 `VelocityGrim2344`（Grim issue #1133 duplicate exempt）与 `HachimiVelocity GrimPacket`：
+
+- 追踪完整位置包相对上一位置包的位移，`distSq <= zero-distance-sq (0.0001)` 记为一次零位移同步，记录时间戳；
+- 追踪 `START_DIGGING` 的方块位置作为当前挖掘目标；
+- 收到 `FINISHED_DIGGING`：
+  - 若同一方块有未过期的 `START_DIGGING`，视为正常并清除；
+  - 否则，若 `sync-window-ms (150ms)` 内刚出现过零位移位置包，且该方块距玩家中心 `<= max-block-distance (3.5)` 格，则标记；
+  - 传送、1.17 重复包、载具清空状态；进服 5 秒宽限；500ms 冷却。
+- 与现有 `KnockbackSyncSpoof` 互补：后者要求零位移 + `START_DIGGING`，本检测针对 `STOP_DESTROY_BLOCK` 且无匹配 `START`；`ZeroDistancePositionSync` 只抓 4 包以上的零位移连发，`alternativeBypass=false`（只发 1 包）时由本检测命中。
+
+### 37.3 新检测二：`UseItemRestart`（`badpackets`）
+
+抓 `NoSlowSharedGrim2371` 与 `NoSlowSharedGrim2360`：
+
+- 收到 `USE_ITEM`（或 1.8 `PLAYER_BLOCK_PLACEMENT` 的 `OTHER` 面，即使用物品）时，如果此前已处于"持续使用"状态、距上次使用在 `repeat-window-ms (1000ms)` 内且间隔 `>= min-gap-ms (20ms)`，计一次重启；`min-restarts (3)` 次后 `flagWithSetback`，`flag-cooldown-ms 2000ms`；
+- 只有进入持续使用状态的物品才设置 active：`ItemBehaviour.canUse` 为真，或属于弓/弩/三叉戟/盾/药水/牛奶/蜂蜜瓶/金苹果/望远镜/山羊角/可食用物品；雪球、珍珠、水桶等瞬发物品不会激活，避免正常连丢误判；
+- 原版一次右键同时尝试主手与副手的两个 `USE_ITEM` 间隔接近 0，被 `min-gap-ms` 过滤；
+- `RELEASE_USE_ITEM`、`SWAP_ITEM_WITH_OFFHAND`、合法槽位切换（`HELD_ITEM_CHANGE 0..8`）均重置状态；进服 5 秒宽限。
+
+### 37.4 新检测三：`CollisionSpeedBoost`（`movement`）
+
+抓 `SpeedGrimCollide`：
+
+- 仅看带位置变化的飞行包，按相邻包计算水平位移；包间隔须在 `20..120ms` 内（否则重置计数）；
+- 排除创造/旁观、载具、滑翔、飞行、攀爬、水中/雨中、非 onGround、`player.speed > 0.135`（速度药水等属性加成）、脚下为冰/浮冰/蓝冰/霜冰/粘液块/蜂蜜块/灵魂沙/灵魂土、进服 5 秒、受伤 1.5 秒内；
+- Grim 自身 `uncertaintyHandler.collidingEntities` 三次滑动窗口内最大实体数 `>= 1` 时，连续 `required-ticks (8)` 个包水平速度 `> min-speed (0.31 b/t)`（原版地面疾跑上限 0.2873）即 `flagWithSetback`，冷却 2 秒。
+
+三项检测均加入 `CheckManager`、`PunishmentManager.HARDENED_CHECKS` 及 en/zh `punishments.yml` 的 `Hardened` 组，配置 en/zh 双份。
+
+### 37.5 验证
+
+| 项目 | 结果 |
+| --- | --- |
+| `sim_r6.py` | **42/42 通过**（Grim2344 4 包/1 包、Hachimi 相邻方块、原版 START→FINISH、无零位移、远方块、传送/载具/进服宽限、冷却、跨方块、ABORT 后 FINISH、过期同步；Grim2371 同手重启、Grim2360 副手重启、单次使用、释放后重开、同 tick 双手、瞬发物品连丢、切槽重置、进服宽限、冷却、慢速、min-gap、3 次阈值；CollisionSpeedCollide 单/多实体加速、原版疾跑、速度药水、无碰撞实体、冰面、受伤宽限、腾空、中断连跑、大间隔、创造/载具/水、进服宽限、冷却、3 tick 窗口、8 增量阈值） |
+| `:common:test` | BUILD SUCCESSFUL |
+| `:bukkit:shadowJar` | BUILD SUCCESSFUL |
+| 产物 | `grimac-bukkit-2.3.74-31e3768.jar`，13,431,372 字节，SHA-256 `4ea8a58dc6a6f469fdb8b3651e92df45becdc8d9924d645da674718c13ef050f`，md5 `c7ba84ee8373bbfea554190aa9230df5` |
+| 检测类总数 | 206（上游 127 + 自定义 79），`@CheckData` 重名 0，`stableKey` 重名 0 |
+| `HARDENED_CHECKS` | 80 项，无重复、无失配 |
+| YAML / jar | en/zh config 与 punishments 解析通过，`unzip -t` 通过，三个新类与配置段在包内 |
+
+> 沙箱没有真实 Minecraft 服务端/客户端，本轮仍是编译、字节码、配置与纯逻辑仿真验证，未在实服运行。

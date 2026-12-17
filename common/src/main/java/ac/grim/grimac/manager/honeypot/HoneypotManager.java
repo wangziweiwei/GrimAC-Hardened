@@ -156,7 +156,7 @@ public class HoneypotManager implements StartableInitable {
         // players with a skin, so this defeats the common AntiBot checks.
         UserProfile profile = HoneypotProfile.randomProfile();
         WrapperPlayServerPlayerInfo.PlayerData info = new WrapperPlayServerPlayerInfo.PlayerData(
-                Component.text(profile.getName()), profile, GameMode.SURVIVAL, 0);
+                decoyDisplayName(profile), profile, GameMode.SURVIVAL, 0);
         player.user.sendPacket(new WrapperPlayServerPlayerInfo(
                 WrapperPlayServerPlayerInfo.Action.ADD_PLAYER, info));
 
@@ -185,13 +185,27 @@ public class HoneypotManager implements StartableInitable {
                 pos[0], pos[1], pos[2], angle, profile);
     }
 
+    /**
+     * Tab-list display name for the decoy.
+     *
+     * <p>OpenNilore's {@code AntiBots} marks every tab-list entry whose display name is a
+     * plain component with an empty sibling list (and GameMode.SURVIVAL) as a bot: on the
+     * ADD_PLAYER packet it records the UUID, and when the matching player entity spawns it
+     * adds the entity id to its bot set, so Aura skips the decoy and Blink ignores it. Real
+     * servers almost always send a prefix/suffix tree. Appending an empty sibling keeps the
+     * rendered text identical while making {@code getSiblings().isEmpty()} false.</p>
+     */
+    private static Component decoyDisplayName(UserProfile profile) {
+        return Component.text("").append(Component.text(profile.getName()));
+    }
+
     /** Remove a decoy from both the entity list and the client's tab list. */
     private static void despawn(GrimPlayer player, int entityId) {
         player.user.sendPacket(new WrapperPlayServerDestroyEntities(entityId));
         UserProfile profile = HoneypotRegistry.unregister(entityId);
         if (profile != null) {
             WrapperPlayServerPlayerInfo.PlayerData info = new WrapperPlayServerPlayerInfo.PlayerData(
-                    Component.text(profile.getName()), profile, GameMode.SURVIVAL, 0);
+                    decoyDisplayName(profile), profile, GameMode.SURVIVAL, 0);
             player.user.sendPacket(new WrapperPlayServerPlayerInfo(
                     WrapperPlayServerPlayerInfo.Action.REMOVE_PLAYER, info));
         }

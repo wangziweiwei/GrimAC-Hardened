@@ -1,6 +1,7 @@
 package ac.grim.grimac.checks.impl.combat;
 
 import ac.grim.grimac.api.config.ConfigManager;
+import ac.grim.grimac.utils.AttackPacketUtil;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
@@ -80,16 +81,13 @@ public class AttackThroughWall extends Check implements PacketReceiveListener {
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
-        if (event.getPacketType() != PacketType.Play.Client.INTERACT_ENTITY) return;
+        if (!AttackPacketUtil.isAttack(event)) return;
         if (player.gamemode == GameMode.SPECTATOR) return;
 
         long now = System.currentTimeMillis();
         if (now - player.joinTime < joinGraceMs) return;
 
-        WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-        if (interact.getAction() != WrapperPlayClientInteractEntity.InteractAction.ATTACK) return;
-
-        PacketEntity entity = player.compensatedEntities.getEntity(interact.getEntityId());
+        PacketEntity entity = player.compensatedEntities.getEntity(AttackPacketUtil.getEntityId(event));
         if (entity == null || entity.isDead || !entity.isLivingEntity) return;
         if (player.inVehicle() || entity.riding != null) return;
 

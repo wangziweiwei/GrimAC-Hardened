@@ -1,6 +1,7 @@
 package ac.grim.grimac.checks.impl.aim;
 
 import ac.grim.grimac.api.config.ConfigManager;
+import ac.grim.grimac.utils.AttackPacketUtil;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
@@ -51,11 +52,11 @@ public class AimSnapTracking extends Check implements PacketReceiveListener {
             return;
         }
 
+        if (AttackPacketUtil.isAttack(event)) {
+            lastAttack = System.currentTimeMillis();
+            return;
+        }
         if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-            WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-            if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                lastAttack = System.currentTimeMillis();
-            }
             return;
         }
 

@@ -1,3 +1,9 @@
+> [!NOTE]
+> 本仓库是 **GrimAC 2.3.74 的加固分支（GrimAC-Hardened）**，在官方源码基础上新增 79 条自研检测（检测类总计 206 个）、蜜罐假人与分级惩罚，用于对抗公开客户端中针对 Grim 的绕过手法。
+>
+> - 加固说明（逐条记录检测原理、阈值、误报边界）：[README-GrimAC-加固说明.md](README-GrimAC-加固说明.md)
+> - 上游项目：[GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)
+>
 <div align="center">
  <h1>GrimAC</h1>
 

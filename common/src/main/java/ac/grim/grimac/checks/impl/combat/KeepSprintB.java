@@ -1,6 +1,7 @@
 package ac.grim.grimac.checks.impl.combat;
 
 import ac.grim.grimac.checks.type.PacketReceiveListener;
+import ac.grim.grimac.utils.AttackPacketUtil;
 import ac.grim.grimac.api.config.ConfigManager;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -58,13 +59,8 @@ public class KeepSprintB extends Check implements PostPredictionListener, Packet
             }
         }
 
-        if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-            WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-            if (interact.getAction() != WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                return;
-            }
-
-            int entityId = interact.getEntityId();
+        if (AttackPacketUtil.isAttack(event)) {
+            int entityId = AttackPacketUtil.getEntityId(event);
             boolean living = player.compensatedEntities.getEntity(entityId) != null
                     && player.compensatedEntities.getEntity(entityId).isLivingEntity;
 

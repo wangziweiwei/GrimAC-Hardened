@@ -1,6 +1,7 @@
 package ac.grim.grimac.checks.impl.badpackets;
 
 import ac.grim.grimac.api.config.ConfigManager;
+import ac.grim.grimac.utils.AttackPacketUtil;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
@@ -54,11 +55,8 @@ public class SprintToggleSpam extends Check implements PacketReceiveListener {
                     || action == WrapperPlayClientEntityAction.Action.STOP_SNEAKING) {
                 toggles++;
             }
-        } else if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-            WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
-            if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                attacked = true;
-            }
+        } else if (AttackPacketUtil.isAttack(event)) {
+            attacked = true;
         }
 
         if (attacked && toggles >= maxToggles) {
